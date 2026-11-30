@@ -191,6 +191,62 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
             : SupplierProblems.For(result.Outcome);
     }
 
+    /// <summary>
+    /// The consumers within a radius of the supplier (Consumer Distances tab), nearest
+    /// first, filtered, searched, sorted and paged.
+    /// </summary>
+    [HttpGet("{recordId:int}/consumer-distances")]
+    [EndpointSummary("The consumers within a radius of the supplier (500 miles by default), nearest first")]
+    [EndpointDescription(
+        "Every consumer within `radius` miles of the supplier, from the Quickbase Distances table (`brxnbvefa`, field 8 = the supplier), " +
+        "nearest first. The radius is straight-line miles (field 66) by default, or road miles (field 30) with `radiusBasis=route`; " +
+        "rows whose distance isn't calculated yet are left out. `totalConsumers` counts the whole radius set (the \"N total consumers\" badge), " +
+        "`filteredCount` the rows matching the filters.\n\n" +
+        "`prices` holds the consumer's Consumer Price Sheet records for the supplier's target material (fields 77, 78, 71, 75), " +
+        "newest effective date first; `buyPrice`, `uom`, `effectiveDate` and `po` are the newest one, null without prices.\n\n" +
+        "Filters, search, sort and paging run in the API on the cached radius set, so changing them doesn't query Quickbase again. " +
+        "An empty list when the supplier has no distance rows; 404 for an unknown supplier. " +
+        "A bad value (min above max, unknown `sortBy`, radius outside 1–3000, …) is 400 `invalid_query` naming the parameter.\n\n" +
+        "- `GET /api/suppliers/17511/consumer-distances`\n" +
+        "- `GET /api/suppliers/17511/consumer-distances?state=AL,FL&hasPrice=true&sortBy=buyPrice&sortDir=desc`\n" +
+        "- `GET /api/suppliers/17511/consumer-distances?search=holly`")]
+    [ProducesResponseType<ConsumerDistancesResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> GetConsumerDistances(
+        int recordId, [FromQuery] ConsumerDistancesRequest request, CancellationToken cancellationToken)
+    {
+        var result = await suppliers.GetConsumerDistancesAsync(recordId, request.ToQuery(), cancellationToken);
+
+        return result is { Outcome: SupplierOutcome.Success, Distances: { } distances }
+            ? Ok(distances)
+            : SupplierProblems.For(result.Outcome, result.Error);
+    }
+
+    /// <summary>The values the Consumer Distances filters offer (dropdown lists and slider ranges) for the same radius.</summary>
+    [HttpGet("{recordId:int}/consumer-distances/filter-options")]
+    [EndpointSummary("The Consumer Distances filter dropdowns and slider ranges, for the same radius")]
+    [EndpointDescription(
+        "Distinct states, cities, materials, UOMs and POs (sorted), and the min and max of haversine miles, road miles, buy price " +
+        "and effective date, from the same radius set as `GET …/consumer-distances` (the same cached query). " +
+        "A range is null when no consumer has a value.")]
+    [ProducesResponseType<ConsumerDistanceFilterOptionsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> GetConsumerDistanceFilterOptions(
+        int recordId, [FromQuery] ConsumerDistanceRadiusRequest request, CancellationToken cancellationToken)
+    {
+        var result = await suppliers.GetConsumerDistanceFilterOptionsAsync(recordId, request.Radius, request.RadiusBasis, cancellationToken);
+
+        return result is { Outcome: SupplierOutcome.Success, Options: { } options }
+            ? Ok(options)
+            : SupplierProblems.For(result.Outcome, result.Error);
+    }
+
     /// <summary>One supplier's yard capabilities: crusher, baler, scale, loading options and so on (all yes/no).</summary>
     [HttpGet("{recordId:int}/yard-capabilities")]
     [ProducesResponseType<SupplierYardCapabilitiesResponse>(StatusCodes.Status200OK)]

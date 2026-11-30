@@ -5,8 +5,14 @@ namespace ScrapGo.Core.Modules.Suppliers.Api.Suppliers;
 /// <summary>ProblemDetails for supplier outcomes.</summary>
 internal static class SupplierProblems
 {
-    public static IActionResult For(SupplierOutcome outcome) => outcome switch
+    /// <param name="detail">For <see cref="SupplierOutcome.InvalidQuery"/>: the problem, naming the parameter.</param>
+    public static IActionResult For(SupplierOutcome outcome, string? detail = null) => outcome switch
     {
+        SupplierOutcome.InvalidQuery => ProblemResults.Create(
+            StatusCodes.Status400BadRequest,
+            "Invalid query parameter",
+            detail ?? "A query parameter is out of range or unknown.",
+            "invalid_query").ToActionResult(),
         SupplierOutcome.Forbidden => ProblemResults.Create(
             StatusCodes.Status403Forbidden,
             "Missing permission",

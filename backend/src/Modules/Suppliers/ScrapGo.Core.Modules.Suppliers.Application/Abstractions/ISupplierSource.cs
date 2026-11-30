@@ -57,6 +57,15 @@ public interface ISupplierSource
         int supplierRecordId, IReadOnlyList<string> statuses, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Every consumer within <paramref name="radiusMiles"/> of a supplier (Distances table,
+    /// by Related Supplier), nearest first by <paramref name="basis"/>, all pages; empty when there are none.
+    /// Rows whose distance isn't calculated yet (0 or empty) are left out.
+    /// </summary>
+    /// <exception cref="SupplierSourceUnavailableException">The source failed and nothing cached could be served.</exception>
+    Task<Sourced<ConsumerDistanceSet>> ListConsumerDistancesAsync(
+        int supplierRecordId, int radiusMiles, RadiusBasis basis, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Suppliers with a name, sorted by name, optionally filtered by a name
     /// substring, one page at a time.
     /// </summary>

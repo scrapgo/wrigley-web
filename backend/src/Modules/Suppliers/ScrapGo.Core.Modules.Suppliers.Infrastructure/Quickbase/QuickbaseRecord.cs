@@ -74,6 +74,9 @@ internal readonly struct QuickbaseRecord(JsonElement row)
         }
         : [];
 
+    /// <summary>A multi-text formula's values (see <see cref="DistancesTable.MultiText"/>).</summary>
+    public IReadOnlyList<string> MultiText(int fieldId) => DistancesTable.MultiText(Value(fieldId));
+
     /// <summary>A user field: <c>{ "id", "email", "name" }</c>.</summary>
     public SupplierUserDto? User(int fieldId) => Value(fieldId) is { ValueKind: JsonValueKind.Object } value
         ? new SupplierUserDto(Property(value, "id"), Property(value, "email"), Property(value, "name"))

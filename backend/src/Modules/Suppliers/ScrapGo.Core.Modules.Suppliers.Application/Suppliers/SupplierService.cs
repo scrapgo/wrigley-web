@@ -21,6 +21,9 @@ public enum SupplierOutcome
 
     /// <summary>Quickbase failed and nothing cached could be served.</summary>
     SourceUnavailable,
+
+    /// <summary>A query parameter that is out of range or unknown; the result's error names it.</summary>
+    InvalidQuery,
 }
 
 public sealed record SupplierResult(SupplierOutcome Outcome, SupplierResponse? Supplier = null);
@@ -38,6 +41,12 @@ public sealed record SupplierDispatchRecordsResult(
     SupplierOutcome Outcome, SupplierDispatchRecordsResponse? DispatchRecords = null);
 
 public sealed record SupplierDashboardStatsResult(SupplierOutcome Outcome, SupplierDashboardStatsDto? Stats = null);
+
+public sealed record SupplierConsumerDistancesResult(
+    SupplierOutcome Outcome, ConsumerDistancesResponse? Distances = null, string? Error = null);
+
+public sealed record SupplierConsumerDistanceFilterOptionsResult(
+    SupplierOutcome Outcome, ConsumerDistanceFilterOptionsDto? Options = null, string? Error = null);
 
 public sealed record SupplierTargetPricingProgressRailResult(
     SupplierOutcome Outcome, SupplierTargetPricingProgressRailResponse? TargetPricingProgressRail = null);
@@ -251,6 +260,79 @@ public sealed class SupplierService(
         {
             logger.LogWarning(ex, "Supplier {RecordId}'s loads could not be read from the supplier source.", recordId);
             return new(SupplierOutcome.SourceUnavailable);
+        }
+    }
+
+    /// <summary>
+    /// The consumers within a radius of the supplier (Consumer Distances tab), filtered,
+    /// sorted and paged in memory. A known supplier without distance rows gets an empty
+    /// list, not 404; an unknown one is 404 before Distances is queried.
+    /// </summary>
+    public async Task<SupplierConsumerDistancesResult> GetConsumerDistancesAsync(
+        int recordId, ConsumerDistancesQuery query, CancellationToken cancellationToken)
+    {
+        var validation = ConsumerDistanceFilter.Validate(query);
+        if (validation.Criteria is not { } criteria)
+        {
+            return new(SupplierOutcome.InvalidQuery, Error: validation.Error);
+        }
+
+        var (outcome, read) = await ReadConsumerDistancesAsync(recordId, criteria.Radius, criteria.RadiusBasis, cancellationToken);
+        if (read is not { } found)
+        {
+            return new(outcome);
+        }
+
+        var (filteredCount, page) = ConsumerDistanceFilter.Apply(found.Set.Items, criteria);
+        return new(SupplierOutcome.Success, new ConsumerDistancesResponse(
+            recordId,
+            found.Set.SupplierAccount ?? found.SupplierAccount,
+            criteria.Radius,
+            criteria.RadiusBasis,
+            found.Set.Items.Count,
+            filteredCount,
+            criteria.Page,
+            criteria.PageSize,
+            page,
+            found.Freshness));
+    }
+
+    /// <summary>The values the Consumer Distances filters offer, from the same radius set (and cache entry) as the list.</summary>
+    public async Task<SupplierConsumerDistanceFilterOptionsResult> GetConsumerDistanceFilterOptionsAsync(
+        int recordId, int? radius, string? radiusBasis, CancellationToken cancellationToken)
+    {
+        var (radiusMiles, basis, error) = ConsumerDistanceFilter.ValidateRadius(radius, radiusBasis);
+        if (error is not null)
+        {
+            return new(SupplierOutcome.InvalidQuery, Error: error);
+        }
+
+        var (outcome, read) = await ReadConsumerDistancesAsync(recordId, radiusMiles, basis, cancellationToken);
+        return read is { } found
+            ? new(SupplierOutcome.Success, ConsumerDistanceFilter.Options(recordId, radiusMiles, basis, found.Set.Items, found.Freshness))
+            : new(outcome);
+    }
+
+    /// <summary>The supplier read (access, scope, 404), then its radius set; freshness is the less fresh of the two.</summary>
+    private async Task<(SupplierOutcome Outcome, (ConsumerDistanceSet Set, string? SupplierAccount, DataFreshness Freshness)? Found)>
+        ReadConsumerDistancesAsync(int recordId, int radius, RadiusBasis basis, CancellationToken cancellationToken)
+    {
+        var (outcome, found) = await ReadRecordAsync(recordId, source.FindByRecordIdAsync, cancellationToken);
+        if (found is not { Value: { } supplier })
+        {
+            return (outcome, null);
+        }
+
+        try
+        {
+            var distances = await source.ListConsumerDistancesAsync(recordId, radius, basis, cancellationToken);
+            var freshness = found.Freshness.FetchedAt <= distances.Freshness.FetchedAt ? found.Freshness : distances.Freshness;
+            return (SupplierOutcome.Success, (distances.Value, supplier.Account, freshness));
+        }
+        catch (SupplierSourceUnavailableException ex)
+        {
+            logger.LogWarning(ex, "Supplier {RecordId}'s consumer distances could not be read from the supplier source.", recordId);
+            return (SupplierOutcome.SourceUnavailable, null);
         }
     }
 

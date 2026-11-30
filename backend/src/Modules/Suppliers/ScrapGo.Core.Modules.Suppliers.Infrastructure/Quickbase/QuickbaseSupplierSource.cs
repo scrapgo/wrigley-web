@@ -215,28 +215,59 @@ public sealed class QuickbaseSupplierSource(IQuickbaseQueryService quickbase, IL
     public async Task<Sourced<IReadOnlyList<DeliveredLoad>>> ListDeliveredLoadsAsync(
         int supplierRecordId, IReadOnlyList<string> statuses, CancellationToken cancellationToken)
     {
-        var where = DispatchRecordsTable.BySupplierWithStatus(supplierRecordId, statuses);
-        var loads = new List<DeliveredLoad>();
+        var (loads, freshness) = await QueryAllAsync(
+            new QuickbaseQuery(
+                DispatchRecordsTable.TableId,
+                DispatchRecordsTable.DashboardFields,
+                DispatchRecordsTable.BySupplierWithStatus(supplierRecordId, statuses),
+                [new QuickbaseSort(DispatchRecordsTable.DeliveryDate, QuickbaseSortOrder.Descending)]),
+            ToDeliveredLoad,
+            cancellationToken);
+
+        return new(loads, freshness);
+    }
+
+    public async Task<Sourced<ConsumerDistanceSet>> ListConsumerDistancesAsync(
+        int supplierRecordId, int radiusMiles, RadiusBasis basis, CancellationToken cancellationToken)
+    {
+        string? supplierAccount = null;
+        var (rows, freshness) = await QueryAllAsync(
+            new QuickbaseQuery(
+                DistancesTable.TableId,
+                DistancesTable.Fields,
+                DistancesTable.WithinRadius(supplierRecordId, radiusMiles, basis),
+                [new QuickbaseSort(DistancesTable.DistanceField(basis))]),
+            record =>
+            {
+                supplierAccount ??= record.Text(DistancesTable.SupplierAccount);
+                return ToConsumerDistance(record);
+            },
+            cancellationToken);
+
+        return new(new ConsumerDistanceSet(supplierAccount, rows), freshness);
+    }
+
+    /// <summary>
+    /// Every page of <paramref name="query"/> (<c>top</c> 1000), mapped row by row; rows
+    /// mapped to null are dropped. Freshness is the least fresh page's.
+    /// </summary>
+    private async Task<(IReadOnlyList<T> Rows, DataFreshness Freshness)> QueryAllAsync<T>(
+        QuickbaseQuery query, Func<QuickbaseRecord, T?> map, CancellationToken cancellationToken)
+        where T : class
+    {
+        var items = new List<T>();
         QuickbaseQueryResult? leastFresh = null;
         var skip = 0;
 
         // Quickbase may return fewer rows than asked for, so advance by what came back.
         while (true)
         {
-            var result = await QueryAsync(
-                new QuickbaseQuery(
-                    DispatchRecordsTable.TableId,
-                    DispatchRecordsTable.DashboardFields,
-                    where,
-                    [new QuickbaseSort(DispatchRecordsTable.DeliveryDate, QuickbaseSortOrder.Descending)],
-                    Skip: skip,
-                    Top: DispatchRecordsTable.PageSize),
-                cancellationToken);
+            var result = await QueryAsync(query with { Skip = skip, Top = DispatchRecordsTable.PageSize }, cancellationToken);
             leastFresh = leastFresh is null ? result : LeastFreshResult(leastFresh, result);
 
             using var document = JsonDocument.Parse(result.ResponseJson);
             var rows = Rows(document).ToList();
-            loads.AddRange(rows.Select(row => ToDeliveredLoad(new QuickbaseRecord(row))).OfType<DeliveredLoad>());
+            items.AddRange(rows.Select(row => map(new QuickbaseRecord(row))).OfType<T>());
 
             var returned = Metadata(document, "numRecords") ?? rows.Count;
             skip += returned;
@@ -246,8 +277,45 @@ public sealed class QuickbaseSupplierSource(IQuickbaseQueryService quickbase, IL
             }
         }
 
-        return new(loads, Freshness(leastFresh));
+        return (items, Freshness(leastFresh));
     }
+
+    private ConsumerDistanceDto? ToConsumerDistance(QuickbaseRecord record)
+    {
+        if (record.Int(DistancesTable.RecordId) is not { } recordId)
+        {
+            return null;
+        }
+
+        var buyPrices = record.MultiText(DistancesTable.BuyPrices);
+        var uoms = record.MultiText(DistancesTable.BuyUoms);
+        var dates = record.MultiText(DistancesTable.EffectiveDates);
+        var pos = record.MultiText(DistancesTable.PurchaseOrders);
+        var prices = ConsumerDistancePrices.Parse(buyPrices, uoms, dates, pos, () => logger.LogWarning(
+            "Distance record {DistanceRecordId} has price lists of different lengths (buy prices {BuyPrices}, UOMs {Uoms}, " +
+            "effective dates {EffectiveDates}, POs {Pos}); only the first {Kept} are used.",
+            recordId, buyPrices.Count, uoms.Count, dates.Count, pos.Count,
+            Math.Min(Math.Min(buyPrices.Count, uoms.Count), Math.Min(dates.Count, pos.Count))));
+        var primary = prices.Count > 0 ? prices[0] : null;
+
+        return new ConsumerDistanceDto(
+            recordId,
+            record.Int(DistancesTable.RelatedConsumer),
+            record.Text(DistancesTable.ConsumerAccount),
+            record.Text(DistancesTable.ConsumerCity),
+            record.Text(DistancesTable.ConsumerState),
+            Rounded(record.Decimal(DistancesTable.HaversineMiles)),
+            Rounded(record.Decimal(DistancesTable.DistanceMiles)),
+            record.Text(DistancesTable.Material),
+            primary?.BuyPrice,
+            primary?.Uom,
+            primary?.EffectiveDate,
+            primary?.Po,
+            prices);
+    }
+
+    private static decimal? Rounded(decimal? value) =>
+        value is { } number ? Math.Round(number, 2, MidpointRounding.AwayFromZero) : null;
 
     public async Task<Sourced<SupplierPage>> ListAsync(
         string? search, int skip, int top, IReadOnlyCollection<int>? recordIds, CancellationToken cancellationToken)

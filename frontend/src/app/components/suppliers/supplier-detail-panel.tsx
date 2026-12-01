@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import {
     ArrowLeft,
     Building2,
@@ -20,7 +20,7 @@ import { Skeleton } from '../ui/skeleton'
 import { EmptyState } from '../ui/empty-state'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
-import { catalogLabel, useSupplier, useSupplierCatalogs, useSupplierDashboardStats, useSupplierLinkedDispatchRecords } from '../../hooks/useSupplierQueries'
+import { catalogLabel, useSupplier, useSupplierCatalogs, useSupplierDashboardStats, useSupplierLinkedDispatchRecords, useSupplierConsumerDistances, useSupplierConsumerDistanceFilterOptions } from '../../hooks/useSupplierQueries'
 import { adminErrorMessage } from '../../lib/admin-errors'
 import type { SupplierTooltipKey } from '../../lib/supplier-tooltips'
 import { InfoTip } from '../ui/info-tip'
@@ -39,6 +39,9 @@ import {
     SupplierStatusBadges,
 } from './supplier-detail-sections'
 import { formatCurrency, formatNumber, htmlToText } from '../../lib/supplier-format'
+import { ConsumerDistancesFilters } from './consumer-distances-filters'
+import { ConsumerDistancesTable } from './consumer-distances-table'
+import type { ConsumerDistancesParams } from '../../lib/supplier-api'
 
 export function SupplierDetailPanel({ recordId }: { recordId: number }) {
     const { data, isLoading, isError, error } = useSupplier(recordId)
@@ -48,6 +51,57 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
 
     const [ntTimeframe, setNtTimeframe] = useState<'all' | 'year' | 'month' | 'week'>('all')
     const [ntUom, setNtUom] = useState<'quantity' | 'tons' | 'lbs'>('quantity')
+
+    // Consumer Distances state
+    const [cdParams, setCdParams] = useState<ConsumerDistancesParams>({
+        radius: 500,
+        radiusBasis: 'haversine',
+        sortBy: 'haversineMiles',
+        sortDir: 'asc',
+        page: 1,
+        pageSize: 50,
+    })
+
+    const { data: filterOptionsData } = useSupplierConsumerDistanceFilterOptions(
+        recordId,
+        cdParams.radius,
+        cdParams.radiusBasis
+    )
+    const {
+        data: consumerDistancesData,
+        isLoading: cdLoading,
+        isError: cdIsError,
+        error: cdError,
+        refetch: refetchConsumerDistances,
+    } = useSupplierConsumerDistances(recordId, cdParams)
+
+    const handleCdParamsChange = useCallback((newParams: ConsumerDistancesParams) => {
+        setCdParams(newParams)
+    }, [])
+
+    const handleCdReset = useCallback(() => {
+        setCdParams({
+            radius: 500,
+            radiusBasis: 'haversine',
+            sortBy: 'haversineMiles',
+            sortDir: 'asc',
+            page: 1,
+            pageSize: 50,
+        })
+    }, [])
+
+    const handleCdSort = useCallback((field: string) => {
+        setCdParams(prev => ({
+            ...prev,
+            sortBy: field,
+            sortDir: prev.sortBy === field && prev.sortDir === 'asc' ? 'desc' : 'asc',
+            page: 1,
+        }))
+    }, [])
+
+    const handleCdPageChange = useCallback((page: number) => {
+        setCdParams(prev => ({ ...prev, page }))
+    }, [])
 
     // Aggregates for the stat tiles. Totals come from the shared dashboard-stats
     // summary where one exists (current offer); the rest are summed over the
@@ -138,7 +192,7 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
 
             {/* Header */}
             <Card>
-                <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-start sm:justify-between">
+                <CardContent className="flex flex-col gap-4 p-4 sm:p-6 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                             <h2 className="text-xl font-bold text-ink-900">
@@ -173,28 +227,32 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
             </Card>
 
             {/* NT Delivered timeframe / UOM selector */}
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <span className="mr-2">NT Delivered timeframe:</span>
-                <select
-                    value={ntTimeframe}
-                    onChange={(e) => setNtTimeframe(e.target.value as 'all' | 'year' | 'month' | 'week')}
-                    className="border border-border rounded px-2 py-1 text-sm bg-background"
-                >
-                    <option value="all">All time</option>
-                    <option value="year">Current year</option>
-                    <option value="month">Current month</option>
-                    <option value="week">Current week</option>
-                </select>
-                <span className="mx-2">UOM:</span>
-                <select
-                    value={ntUom}
-                    onChange={(e) => setNtUom(e.target.value as 'quantity' | 'tons' | 'lbs')}
-                    className="border border-border rounded px-2 py-1 text-sm bg-background"
-                >
-                    <option value="quantity">Quantity</option>
-                    <option value="tons">Net tons</option>
-                    <option value="lbs">LBS</option>
-                </select>
+            <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center">
+                <div className="flex min-w-0 items-center gap-2">
+                    <span className="shrink-0">NT Delivered timeframe:</span>
+                    <select
+                        value={ntTimeframe}
+                        onChange={(e) => setNtTimeframe(e.target.value as 'all' | 'year' | 'month' | 'week')}
+                        className="min-w-0 border border-border rounded px-2 py-1 text-sm bg-background"
+                    >
+                        <option value="all">All time</option>
+                        <option value="year">Current year</option>
+                        <option value="month">Current month</option>
+                        <option value="week">Current week</option>
+                    </select>
+                </div>
+                <div className="flex items-center gap-2">
+                    <span className="shrink-0">UOM:</span>
+                    <select
+                        value={ntUom}
+                        onChange={(e) => setNtUom(e.target.value as 'quantity' | 'tons' | 'lbs')}
+                        className="border border-border rounded px-2 py-1 text-sm bg-background"
+                    >
+                        <option value="quantity">Quantity</option>
+                        <option value="tons">Net tons</option>
+                        <option value="lbs">LBS</option>
+                    </select>
+                </div>
             </div>
 
             {/* Stats */}
@@ -237,13 +295,13 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
 
             {/* Tabs */}
             <Tabs defaultValue="overview">
-                <TabsList className="flex-wrap">
-                    <TabsTrigger value="overview">Overview</TabsTrigger>
-                    <TabsTrigger value="materials">Materials &amp; Pricing</TabsTrigger>
-                    <TabsTrigger value="calls">Call History</TabsTrigger>
-                    <TabsTrigger value="contacts">Contacts</TabsTrigger>
-                    <TabsTrigger value="distances">Consumer Distances</TabsTrigger>
-                    <TabsTrigger value="documents">Documents &amp; Other</TabsTrigger>
+                <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:w-auto sm:grid-cols-3 lg:inline-flex lg:h-11 lg:w-auto">
+                    <TabsTrigger value="overview" className="min-h-10 px-2 sm:px-3">Overview</TabsTrigger>
+                    <TabsTrigger value="materials" className="min-h-10 px-2 sm:px-3">Materials &amp; Pricing</TabsTrigger>
+                    <TabsTrigger value="calls" className="min-h-10 px-2 sm:px-3">Call History</TabsTrigger>
+                    <TabsTrigger value="contacts" className="min-h-10 px-2 sm:px-3">Contacts</TabsTrigger>
+                    <TabsTrigger value="distances" className="min-h-10 px-2 sm:px-3">Consumer Distances</TabsTrigger>
+                    <TabsTrigger value="documents" className="min-h-10 px-2 sm:px-3">Documents &amp; Other</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview">
@@ -377,23 +435,77 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
                 <TabsContent value="distances">
                     <div className="space-y-6">
                         <Card>
-                            <CardHeader>
-                                <CardTitle className="text-base font-semibold">Consumer Distances</CardTitle>
+                            <CardHeader className="flex flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+                                <CardTitle className="shrink-0 text-base font-semibold">Consumer Distances</CardTitle>
+                                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                                    {consumerDistancesData && (
+                                        <>
+                                            <Badge variant="outline">
+                                                {consumerDistancesData.totalConsumers} total
+                                            </Badge>
+                                            <Badge variant="outline">
+                                                {consumerDistancesData.filteredCount} filtered
+                                            </Badge>
+                                            <Badge variant="neutral">
+                                                {consumerDistancesData.radiusMiles}mi {consumerDistancesData.radiusBasis}
+                                            </Badge>
+                                        </>
+                                    )}
+                                    {(consumerDistancesData?.freshness ?? filterOptionsData?.freshness) && (
+                                        <FreshnessBadge freshness={consumerDistancesData?.freshness ?? filterOptionsData!.freshness!} />
+                                    )}
+                                </div>
                             </CardHeader>
                             <CardContent>
-                                <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
-                                    <DetailField
-                                        label="Relevant Consumer Distances"
-                                        value={formatNumber(supplier.relevantConsumerDistances)}
-                                    />
-                                </dl>
+                                <ConsumerDistancesFilters
+                                    params={cdParams}
+                                    filterOptions={filterOptionsData}
+                                    onChange={handleCdParamsChange}
+                                    onReset={handleCdReset}
+                                    isMobile
+                                />
                             </CardContent>
                         </Card>
-                        <PlaceholderTab
-                            icon={Ruler}
-                            title="Distance detail not available yet"
-                            description="The individual consumer distance records aren't returned by the supplier API yet."
-                        />
+                        <Card>
+                            <CardContent className="pt-0">
+                                {cdIsError && !consumerDistancesData ? (
+                                    <EmptyState
+                                        icon={Ruler}
+                                        title="Could not load consumer distances"
+                                        description={adminErrorMessage(cdError)}
+                                        action={
+                                            <Button variant="outline" size="sm" onClick={() => void refetchConsumerDistances()}>
+                                                Try again
+                                            </Button>
+                                        }
+                                    />
+                                ) : (
+                                    <>
+                                        {cdIsError && (
+                                            <div role="alert" className="mb-4 text-sm text-amber-700">
+                                                Could not refresh consumer distances: {adminErrorMessage(cdError)}
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="ml-3"
+                                                    onClick={() => void refetchConsumerDistances()}
+                                                >
+                                                    Try again
+                                                </Button>
+                                            </div>
+                                        )}
+                                        <ConsumerDistancesTable
+                                            data={consumerDistancesData}
+                                            isLoading={cdLoading}
+                                            sortBy={cdParams.sortBy ?? 'haversineMiles'}
+                                            sortDir={cdParams.sortDir ?? 'asc'}
+                                            onSort={handleCdSort}
+                                            onPageChange={handleCdPageChange}
+                                        />
+                                    </>
+                                )}
+                            </CardContent>
+                        </Card>
                     </div>
                 </TabsContent>
 
@@ -443,24 +555,6 @@ function StatTile({
                 </div>
             </CardContent>
         </Card>
-    )
-}
-
-function PlaceholderTab({
-    icon: Icon,
-    title,
-    description,
-}: {
-    icon: LucideIcon
-    title: string
-    description: string
-}) {
-    return (
-        <EmptyState
-            icon={Icon}
-            title={title}
-            description={description}
-        />
     )
 }
 

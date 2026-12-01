@@ -5,6 +5,8 @@ import {
     getSupplierCallNotesHistory,
     getSupplierCallProspectStatus,
     getSupplierContacts,
+    getSupplierConsumerDistanceFilterOptions,
+    getSupplierConsumerDistances,
     getSupplierDashboardStats,
     getSupplierInStockItems,
     getSupplierLinkedDispatchRecords,
@@ -22,6 +24,8 @@ import {
     listSupplierObjections,
     listTruckTypes,
     listUnitsOfMeasure,
+    type ConsumerDistancesParams,
+    type RadiusBasis,
     type DropdownOption,
 } from '../lib/supplier-api'
 
@@ -50,6 +54,10 @@ export const supplierKeys = {
         ['suppliers', 'detail', recordId, 'dashboard-stats', statuses ?? null] as const,
     otherProspectInformation: (recordId: number) =>
         ['suppliers', 'detail', recordId, 'other-prospect-information'] as const,
+    consumerDistances: (recordId: number, params: ConsumerDistancesParams) =>
+        ['suppliers', 'detail', recordId, 'consumer-distances', params] as const,
+    consumerDistanceFilterOptions: (recordId: number, radius?: number, radiusBasis?: string) =>
+        ['suppliers', 'detail', recordId, 'consumer-distances', 'filter-options', radius ?? null, radiusBasis ?? null] as const,
     catalogs: ['suppliers', 'catalogs'] as const,
     statusFilters: ['suppliers', 'status-filters'] as const,
 }
@@ -161,6 +169,35 @@ export function useSupplierOtherProspectInformation(recordId: number) {
         queryKey: supplierKeys.otherProspectInformation(recordId),
         queryFn: () => getSupplierOtherProspectInformation(recordId),
         enabled: recordId > 0,
+    })
+}
+
+/**
+ * A supplier's consumers within a radius, filtered, searched, sorted and paged.
+ */
+export function useSupplierConsumerDistances(recordId: number, params: ConsumerDistancesParams = {}) {
+    return useQuery({
+        queryKey: supplierKeys.consumerDistances(recordId, params),
+        queryFn: () => getSupplierConsumerDistances(recordId, params),
+        enabled: recordId > 0,
+        placeholderData: (previous) => previous,
+    })
+}
+
+/**
+ * Filter dropdown options and slider ranges for the Consumer Distances tab,
+ * for the same radius as the list (shares cache with the list query).
+ */
+export function useSupplierConsumerDistanceFilterOptions(
+    recordId: number,
+    radius?: number,
+    radiusBasis?: RadiusBasis
+) {
+    return useQuery({
+        queryKey: supplierKeys.consumerDistanceFilterOptions(recordId, radius, radiusBasis),
+        queryFn: () => getSupplierConsumerDistanceFilterOptions(recordId, radius, radiusBasis),
+        enabled: recordId > 0,
+        staleTime: 5 * 60 * 1000, // 5 minutes - shares cache with list query
     })
 }
 

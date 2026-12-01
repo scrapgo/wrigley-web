@@ -676,3 +676,130 @@ export function triggerRemittanceReport(date: string): Promise<ReportTriggerResu
         `/api/suppliers/reports/remittance?date=${encodeURIComponent(date)}`, { method: 'POST' }
     )
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Consumer Distances                                                        */
+/* -------------------------------------------------------------------------- */
+
+export type RadiusBasis = 'haversine' | 'route'
+
+export interface ConsumerDistancePrice {
+    buyPrice: number | null
+    uom: string | null
+    effectiveDate: string | null
+    po: string | null
+}
+
+export interface ConsumerDistance {
+    distanceRecordId: number
+    relatedConsumer: number | null
+    consumerAccount: string | null
+    city: string | null
+    state: string | null
+    haversineMiles: number | null
+    distanceMiles: number | null
+    material: string | null
+    buyPrice: number | null
+    uom: string | null
+    effectiveDate: string | null
+    po: string | null
+    prices: ConsumerDistancePrice[]
+}
+
+export interface ConsumerDistancesResponse {
+    relatedSupplierId: number
+    supplierAccount: string | null
+    radiusMiles: number
+    radiusBasis: RadiusBasis
+    totalConsumers: number
+    filteredCount: number
+    page: number
+    pageSize: number
+    items: ConsumerDistance[]
+    freshness: DataFreshness
+}
+
+export interface NumberRange {
+    min: number
+    max: number
+}
+
+export interface DateRange {
+    min: string
+    max: string
+}
+
+export interface ConsumerDistanceFilterOptions {
+    relatedSupplierId: number
+    radiusMiles: number
+    radiusBasis: RadiusBasis
+    states: string[]
+    cities: string[]
+    materials: string[]
+    uoms: string[]
+    pos: string[]
+    haversineMiles: NumberRange | null
+    distanceMiles: NumberRange | null
+    buyPrice: NumberRange | null
+    effectiveDate: DateRange | null
+    withPriceCount: number
+    withoutPriceCount: number
+    freshness: DataFreshness
+}
+
+export interface ConsumerDistancesParams {
+    search?: string
+    consumer?: string
+    city?: string
+    state?: string
+    minHaversine?: number
+    maxHaversine?: number
+    minDistance?: number
+    maxDistance?: number
+    material?: string
+    minBuyPrice?: number
+    maxBuyPrice?: number
+    uom?: string
+    effectiveFrom?: string
+    effectiveTo?: string
+    po?: string
+    hasPrice?: boolean
+    sortBy?: string
+    sortDir?: 'asc' | 'desc'
+    page?: number
+    pageSize?: number
+    radius?: number
+    radiusBasis?: RadiusBasis
+}
+
+/** A supplier's consumers within a radius, filtered, searched, sorted and paged. */
+export function getSupplierConsumerDistances(
+    recordId: number,
+    params: ConsumerDistancesParams = {}
+): Promise<ConsumerDistancesResponse> {
+    const searchParams = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== '') {
+            searchParams.append(key, String(value))
+        }
+    }
+    const query = searchParams.toString()
+    return apiClient.fetchWithAuth<ConsumerDistancesResponse>(
+        `/api/suppliers/${recordId}/consumer-distances${query ? `?${query}` : ''}`
+    )
+}
+
+/** Filter dropdown options and slider ranges for the same radius. */
+export function getSupplierConsumerDistanceFilterOptions(
+    recordId: number,
+    radius?: number,
+    radiusBasis?: RadiusBasis
+): Promise<ConsumerDistanceFilterOptions> {
+    const searchParams = new URLSearchParams()
+    if (radius !== undefined) searchParams.append('radius', String(radius))
+    if (radiusBasis !== undefined) searchParams.append('radiusBasis', radiusBasis)
+    const query = searchParams.toString()
+    return apiClient.fetchWithAuth<ConsumerDistanceFilterOptions>(
+        `/api/suppliers/${recordId}/consumer-distances/filter-options${query ? `?${query}` : ''}`
+    )
+}

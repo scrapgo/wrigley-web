@@ -75,6 +75,58 @@ namespace ScrapGo.Core.Modules.QuickbaseEngine.Infrastructure.Persistence.Migrat
 
                     b.ToTable("query_caches", "quickbase");
                 });
+
+            modelBuilder.Entity("ScrapGo.Core.Modules.QuickbaseEngine.Domain.Writes.RecordWrite", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("ResponseJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("response_json");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_record_writes");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_record_writes_created_at");
+
+                    b.HasIndex("Scope", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_record_writes_scope_idempotency_key");
+
+                    b.ToTable("record_writes", "quickbase", t =>
+                        {
+                            t.HasCheckConstraint("ck_record_writes_status", "status IN ('Pending', 'Completed')");
+                        });
+                });
 #pragma warning restore 612, 618
         }
     }

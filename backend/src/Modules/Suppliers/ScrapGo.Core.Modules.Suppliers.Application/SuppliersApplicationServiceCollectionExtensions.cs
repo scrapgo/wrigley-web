@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using ScrapGo.Core.Modules.Suppliers.Application.Deals;
 
 namespace ScrapGo.Core.Modules.Suppliers.Application;
 
@@ -10,7 +11,11 @@ public static class SuppliersApplicationServiceCollectionExtensions
     {
         services
             .AddScoped<SupplierService>()
-            .AddScoped<ReportTriggerService>();
+            .AddScoped<ReportTriggerService>()
+            .AddScoped<DealSubmissionService>();
+
+        // DealOptions is bound by the Infrastructure extension; its maps are checked here.
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<DealOptions>, DealOptionsValidator>();
 
         // The webhook client has no resilience pipeline: it is a one-shot
         // outbound call, so a plain HttpClient from the factory is enough.

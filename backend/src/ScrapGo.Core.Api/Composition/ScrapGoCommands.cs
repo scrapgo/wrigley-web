@@ -25,6 +25,12 @@ public static class ScrapGoCommands
             return;
         }
 
+        if (args is [QuickbaseFieldsCommand.Name, ..])
+        {
+            Environment.ExitCode = await QuickbaseFieldsCommand.RunAsync(app, args[1..]);
+            return;
+        }
+
         app.UseScrapGoPipeline();
         await app.RunAsync();
     }

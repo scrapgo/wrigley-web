@@ -14,6 +14,8 @@ public sealed class QuickbaseDbContext(DbContextOptions<QuickbaseDbContext> opti
 
     public DbSet<QueryCache> QueryCaches => Set<QueryCache>();
 
+    public DbSet<Domain.Writes.RecordWrite> RecordWrites => Set<Domain.Writes.RecordWrite>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);

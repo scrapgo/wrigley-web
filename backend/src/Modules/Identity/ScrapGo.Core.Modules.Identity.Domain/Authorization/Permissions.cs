@@ -35,6 +35,9 @@ public static class Permissions
 
     public const string AuditView = "audit.view";
 
+    /// <summary>Submit a deal (Quickbase Deal Opportunity) for a supplier in the caller's scope.</summary>
+    public const string DealsSubmit = "deals.submit";
+
     public static readonly IReadOnlyList<string> All =
     [
         DashboardView,
@@ -43,5 +46,6 @@ public static class Permissions
         RolesView, RolesManage,
         FeaturesView, FeaturesManage,
         AuditView,
+        DealsSubmit,
     ];
 }

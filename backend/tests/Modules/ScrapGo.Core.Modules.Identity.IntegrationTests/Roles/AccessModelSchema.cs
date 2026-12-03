@@ -127,10 +127,10 @@ public class AccessModelSchema
             [
                 "dashboard.view", "suppliers.view_all", "suppliers.edit_all",
                 "users.view", "users.invite", "users.manage",
-                "roles.view", "roles.manage", "features.view", "features.manage", "audit.view",
+                "roles.view", "roles.manage", "features.view", "features.manage", "audit.view", "deals.submit",
             ],
-            [DefaultRoleNames.ScrapGoUser] = ["dashboard.view", "suppliers.view_all", "suppliers.edit_all", "users.invite"],
-            [DefaultRoleNames.User] = ["dashboard.view", "suppliers.view_own"],
+            [DefaultRoleNames.ScrapGoUser] = ["dashboard.view", "suppliers.view_all", "suppliers.edit_all", "users.invite", "deals.submit"],
+            [DefaultRoleNames.User] = ["dashboard.view", "suppliers.view_own", "deals.submit"],
         };
 
         [Fact]
@@ -179,6 +179,7 @@ public class AccessModelSchema
                     ("dashboard", FeatureState.On, true),
                     ("features", FeatureState.On, false),
                     ("roles", FeatureState.On, false),
+                    ("supplier_deals", FeatureState.On, true),
                     ("supplier_edit", FeatureState.Targeted, true),
                     ("suppliers", FeatureState.On, true),
                     ("users", FeatureState.On, false),
@@ -199,6 +200,7 @@ public class AccessModelSchema
                 {
                     ("audit.view", "audit", PermissionAudience.Internal),
                     ("dashboard.view", "dashboard", PermissionAudience.Any),
+                    ("deals.submit", "supplier_deals", PermissionAudience.Any),
                     ("features.manage", "features", PermissionAudience.Internal),
                     ("features.view", "features", PermissionAudience.Internal),
                     ("roles.manage", "roles", PermissionAudience.Internal),

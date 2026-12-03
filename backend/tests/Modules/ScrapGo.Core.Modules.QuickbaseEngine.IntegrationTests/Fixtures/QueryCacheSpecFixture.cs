@@ -30,6 +30,9 @@ public class QueryCacheSpecFixture : IAsyncLifetime
 
     public FakeQuickbaseApi Quickbase { get; } = new();
 
+    /// <summary>The write endpoint (<c>POST /v1/records</c>), on its own named client.</summary>
+    public FakeQuickbaseWriteApi Writes { get; } = new();
+
     public SettableTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 9, 29, 10, 0, 0, TimeSpan.Zero));
 
     /// <summary>The caller every query runs as. It defaults to an authenticated, active user.</summary>
@@ -51,6 +54,7 @@ public class QueryCacheSpecFixture : IAsyncLifetime
 
                 // Real retry pipeline, near-zero backoff, so retry scenarios run fast.
                 ["Quickbase:RetryBaseDelay"] = "00:00:00.005",
+                ["Quickbase:Write:RetryBaseDelay"] = "00:00:00.005",
             })
             .AddInMemoryCollection(ConfigurationOverrides)
             .Build();
@@ -66,6 +70,7 @@ public class QueryCacheSpecFixture : IAsyncLifetime
         // Same named client the module registers; a fresh handler per factory
         // rotation, all sharing the one fake.
         services.AddHttpClient(QuickbaseHttpClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(Quickbase.CreateHandler);
+        services.AddHttpClient(QuickbaseWriteHttpClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(Writes.CreateHandler);
 
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
@@ -99,6 +104,22 @@ public class QueryCacheSpecFixture : IAsyncLifetime
         await using var scope = _services!.CreateAsyncScope();
 
         return await scope.ServiceProvider.GetRequiredService<IQuickbaseQueryService>().QueryAsync(query, forceRefresh);
+    }
+
+    /// <summary>Runs one insert in its own DI scope, the way a request would.</summary>
+    public async Task<QuickbaseInsertResult> InsertAsync(QuickbaseInsert insert)
+    {
+        await using var scope = _services!.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<IQuickbaseRecordWriter>().InsertAsync(insert);
+    }
+
+    /// <summary>Runs <paramref name="use"/> against a fresh idempotency store (its own scope and DbContext).</summary>
+    public async Task<T> IdempotencyAsync<T>(Func<IIdempotencyStore, Task<T>> use)
+    {
+        await using var scope = _services!.CreateAsyncScope();
+
+        return await use(scope.ServiceProvider.GetRequiredService<IIdempotencyStore>());
     }
 
     public async Task<List<QueryCache>> CacheRowsAsync()

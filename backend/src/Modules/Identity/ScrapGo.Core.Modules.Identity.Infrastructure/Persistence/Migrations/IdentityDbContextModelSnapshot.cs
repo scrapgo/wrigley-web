@@ -189,6 +189,15 @@ namespace ScrapGo.Core.Modules.Identity.Infrastructure.Persistence.Migrations
                             FeatureId = 7,
                             Key = "audit.view",
                             Name = "View the audit log"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            Audience = "Any",
+                            Description = "",
+                            FeatureId = 8,
+                            Key = "deals.submit",
+                            Name = "Submit deals for suppliers in scope"
                         });
                 });
 
@@ -346,6 +355,11 @@ namespace ScrapGo.Core.Modules.Identity.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RoleId = 1,
+                            PermissionId = 14
+                        },
+                        new
+                        {
                             RoleId = 2,
                             PermissionId = 1
                         },
@@ -366,6 +380,11 @@ namespace ScrapGo.Core.Modules.Identity.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            RoleId = 2,
+                            PermissionId = 14
+                        },
+                        new
+                        {
                             RoleId = 3,
                             PermissionId = 1
                         },
@@ -373,6 +392,11 @@ namespace ScrapGo.Core.Modules.Identity.Infrastructure.Persistence.Migrations
                         {
                             RoleId = 3,
                             PermissionId = 3
+                        },
+                        new
+                        {
+                            RoleId = 3,
+                            PermissionId = 14
                         });
                 });
 
@@ -546,6 +570,16 @@ namespace ScrapGo.Core.Modules.Identity.Infrastructure.Persistence.Migrations
                             IsToggleable = false,
                             Key = "audit",
                             Name = "Audit",
+                            State = "On",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 10, 20, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Description = "",
+                            IsToggleable = true,
+                            Key = "supplier_deals",
+                            Name = "Supplier deals",
                             State = "On",
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 10, 20, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                         });

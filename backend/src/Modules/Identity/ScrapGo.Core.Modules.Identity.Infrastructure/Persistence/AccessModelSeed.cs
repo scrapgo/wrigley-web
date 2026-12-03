@@ -31,6 +31,7 @@ internal static class AccessModelSeed
         new(5, FeatureKeys.Roles, "Roles", FeatureState.On, IsToggleable: false),
         new(6, FeatureKeys.Features, "Features", FeatureState.On, IsToggleable: false),
         new(7, FeatureKeys.Audit, "Audit", FeatureState.On, IsToggleable: false),
+        new(8, FeatureKeys.SupplierDeals, "Supplier deals", FeatureState.On, IsToggleable: true),
     ];
 
     public static readonly IReadOnlyList<PermissionSeed> PermissionSeeds =
@@ -48,6 +49,7 @@ internal static class AccessModelSeed
         new(11, Permissions.FeaturesView, FeatureKeys.Features, PermissionAudience.Internal, "View features"),
         new(12, Permissions.FeaturesManage, FeatureKeys.Features, PermissionAudience.Internal, "Manage features"),
         new(13, Permissions.AuditView, FeatureKeys.Audit, PermissionAudience.Internal, "View the audit log"),
+        new(14, Permissions.DealsSubmit, FeatureKeys.SupplierDeals, PermissionAudience.Any, "Submit deals for suppliers in scope"),
     ];
 
     /// <summary>Role key → the permission keys it holds.</summary>
@@ -59,13 +61,13 @@ internal static class AccessModelSeed
             Permissions.UsersView, Permissions.UsersInvite, Permissions.UsersManage,
             Permissions.RolesView, Permissions.RolesManage,
             Permissions.FeaturesView, Permissions.FeaturesManage,
-            Permissions.AuditView,
+            Permissions.AuditView, Permissions.DealsSubmit,
         ],
         [DefaultRoleNames.ScrapGoUser] =
         [
-            Permissions.DashboardView, Permissions.SuppliersViewAll, Permissions.SuppliersEditAll, Permissions.UsersInvite,
+            Permissions.DashboardView, Permissions.SuppliersViewAll, Permissions.SuppliersEditAll, Permissions.UsersInvite, Permissions.DealsSubmit,
         ],
-        [DefaultRoleNames.User] = [Permissions.DashboardView, Permissions.SuppliersViewOwn],
+        [DefaultRoleNames.User] = [Permissions.DashboardView, Permissions.SuppliersViewOwn, Permissions.DealsSubmit],
     };
 
     public static int RoleId(string key) => Roles.Single(r => r.Key == key).Id;

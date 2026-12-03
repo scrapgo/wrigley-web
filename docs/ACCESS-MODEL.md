@@ -206,9 +206,11 @@ Rules enforced in the Application layer (each has an allow and a deny test):
 
 | `audit` (On, locked) | `audit.view` | Internal | ✓ | | |
 
+| `supplier_deals` (On) | `deals.submit` | Any | ✓ | ✓ | ✓ |
 
 
-`users.manage` = enable/disable, role changes, supplier links. `suppliers.edit\_own` is defined but not granted (external users are view-only in V1).
+
+`users.manage` = enable/disable, role changes, supplier links. `suppliers.edit\_own` is defined but not granted (external users are view-only in V1). `deals.submit` is the one write external users have: submitting a deal (Quickbase Deal Opportunity) for a supplier in their scope; switching the `supplier_deals` feature off withdraws it.
 
 Permission keys live as constants in `Permissions.cs` (Domain). Admins map keys to roles; they never invent keys.
 

@@ -16,4 +16,6 @@ public static class FeatureKeys
     public const string Features = "features";
 
     public const string Audit = "audit";
+
+    public const string SupplierDeals = "supplier_deals";
 }

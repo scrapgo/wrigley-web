@@ -27,6 +27,9 @@ public sealed class FakeQuickbaseApi
     /// </summary>
     public int? FailFirst { get; set; }
 
+    /// <summary>When set, successful calls answer this body instead of <see cref="ResponseFor"/> (e.g. an empty result).</summary>
+    public string? RespondWith { get; set; }
+
     private bool ShouldFail(int callNumber) => FailWith is not null && (FailFirst is not { } limit || callNumber <= limit);
 
     /// <summary>The body the fake returns for its <paramref name="callNumber"/>-th call (1-based).</summary>
@@ -53,7 +56,7 @@ public sealed class FakeQuickbaseApi
                 }
                 : new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent(ResponseFor(callNumber), Encoding.UTF8, "application/json"),
+                    Content = new StringContent(api.RespondWith ?? ResponseFor(callNumber), Encoding.UTF8, "application/json"),
                 };
         }
     }

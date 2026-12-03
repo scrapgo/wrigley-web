@@ -54,6 +54,29 @@ public sealed class QuickbaseHttpClient(HttpClient httpClient, IOptions<Quickbas
         }
     }
 
+    public async Task<string> GetFieldsAsync(string tableId, CancellationToken cancellationToken)
+    {
+        HttpResponseMessage response;
+        try
+        {
+            response = await httpClient.GetAsync($"fields?tableId={Uri.EscapeDataString(tableId)}&includeFieldPerms=false", cancellationToken);
+        }
+        catch (Exception ex) when (IsTransportFailure(ex, cancellationToken))
+        {
+            throw new QuickbaseApiException($"Quickbase fields of table '{tableId}' failed before a response arrived.", innerException: ex);
+        }
+
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            return response.IsSuccessStatusCode
+                ? body
+                : throw new QuickbaseApiException(
+                    $"Quickbase fields of table '{tableId}' returned {(int)response.StatusCode}: {Truncate(body, 500)}",
+                    (int)response.StatusCode);
+        }
+    }
+
     /// <summary>
     /// Every way the resilience pipeline can give up without a response: the
     /// network failed, the attempt or total timeout fired, or the circuit is
@@ -61,7 +84,7 @@ public sealed class QuickbaseHttpClient(HttpClient httpClient, IOptions<Quickbas
     /// callers (and stale-if-error) handle a single failure type. A
     /// cancellation the caller requested is not a failure, and propagates as is.
     /// </summary>
-    private static bool IsTransportFailure(Exception ex, CancellationToken cancellationToken) =>
+    internal static bool IsTransportFailure(Exception ex, CancellationToken cancellationToken) =>
         ex is HttpRequestException or TimeoutRejectedException or BrokenCircuitException
         || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 

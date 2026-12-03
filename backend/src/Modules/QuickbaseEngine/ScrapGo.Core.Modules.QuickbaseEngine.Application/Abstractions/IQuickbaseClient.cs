@@ -16,4 +16,11 @@ public interface IQuickbaseClient
     /// <summary>Runs <c>POST /v1/records/query</c> and returns the response body verbatim.</summary>
     /// <exception cref="QuickbaseApiException">Non-success status, timeout, or transport failure.</exception>
     Task<string> QueryRecordsAsync(QuickbaseQuery query, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs <c>GET /v1/fields?tableId=…</c> (the table's field definitions: ids, labels,
+    /// types, modes, choices) and returns the body verbatim. For operators mapping a table.
+    /// </summary>
+    /// <exception cref="QuickbaseApiException">Non-success status, timeout, or transport failure.</exception>
+    Task<string> GetFieldsAsync(string tableId, CancellationToken cancellationToken);
 }

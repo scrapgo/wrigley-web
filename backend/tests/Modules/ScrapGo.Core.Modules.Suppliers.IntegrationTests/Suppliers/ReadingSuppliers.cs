@@ -210,6 +210,7 @@ public class ReadingSuppliers
         {
             Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.SuppliersViewAll, SupplierPermissions.ViewAll);
             Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.SuppliersViewOwn, SupplierPermissions.ViewOwn);
+            Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.DealsSubmit, SupplierPermissions.SubmitDeal);
         }
     }
 }

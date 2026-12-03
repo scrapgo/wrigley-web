@@ -10,8 +10,16 @@ public sealed class SuppliersSpecFixture : IdentitySpecFixture
 {
     public FakeQuickbaseQueryService Quickbase { get; } = new();
 
-    protected override void ConfigureTestServices(IServiceCollection services) =>
+    public FakeQuickbaseRecordWriter Writer { get; } = new();
+
+    public FakeIdempotencyStore Idempotency { get; } = new();
+
+    protected override void ConfigureTestServices(IServiceCollection services)
+    {
         services.Replace(ServiceDescriptor.Singleton<IQuickbaseQueryService>(Quickbase));
+        services.Replace(ServiceDescriptor.Singleton<IQuickbaseRecordWriter>(Writer));
+        services.Replace(ServiceDescriptor.Singleton<IIdempotencyStore>(Idempotency));
+    }
 
     /// <summary>A token for someone who sees every supplier: a Site Admin (<c>suppliers.view_all</c>).</summary>
     public async Task<string> SeedSupplierReaderAsync()

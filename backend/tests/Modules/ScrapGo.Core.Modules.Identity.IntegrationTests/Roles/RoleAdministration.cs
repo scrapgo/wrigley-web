@@ -25,7 +25,7 @@ public class RoleAdministration
             var user = Assert.Single(roles, r => r.GetProperty("key").GetString() == DefaultRoleNames.User);
             Assert.Equal("External", user.GetProperty("userType").GetString());
             Assert.Equal(
-                [Permissions.DashboardView, Permissions.SuppliersViewOwn],
+                [Permissions.DashboardView, Permissions.DealsSubmit, Permissions.SuppliersViewOwn],
                 user.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
         }
 

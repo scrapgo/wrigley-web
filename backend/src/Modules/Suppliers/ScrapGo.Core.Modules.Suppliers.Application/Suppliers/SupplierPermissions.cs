@@ -12,4 +12,7 @@ public static class SupplierPermissions
 
     /// <summary>Only the caller's linked suppliers (the external <c>user</c> role).</summary>
     public const string ViewOwn = "suppliers.view_own";
+
+    /// <summary>Submit a deal for a supplier in the caller's scope (internal and external roles).</summary>
+    public const string SubmitDeal = "deals.submit";
 }

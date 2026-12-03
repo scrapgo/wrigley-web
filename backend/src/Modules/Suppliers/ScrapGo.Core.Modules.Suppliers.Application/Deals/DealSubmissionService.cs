@@ -69,8 +69,7 @@ public sealed partial class DealSubmissionService(
             return new(DealSubmissionOutcome.Forbidden);
         }
 
-        var scope = await userContext.GetSupplierScopeAsync(cancellationToken);
-        if (supplierRecordId < 1 || !scope.Includes(supplierRecordId))
+        if (supplierRecordId < 1 || !await userContext.IsSupplierInScopeAsync(supplierRecordId, cancellationToken))
         {
             return new(DealSubmissionOutcome.NotFound);
         }

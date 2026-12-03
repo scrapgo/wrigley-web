@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, Phone, RefreshCw } from 'lucide-react'
+import { AlertCircle, Phone, RefreshCw, CheckCircle, XCircle, Loader2, Plus, FileText } from 'lucide-react'
 
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
@@ -33,6 +33,8 @@ import {
     useSupplierOtherProspectInformation,
     useSupplierTargetPricing,
     useSupplierYardCapabilities,
+    useDealFormOptions,
+    useSubmitDeal,
 } from '../../hooks/useSupplierQueries'
 import type {
     DataFreshness,
@@ -42,8 +44,11 @@ import type {
     SupplierDispatchRecord,
     SupplierYardCapabilities,
 } from '../../lib/supplier-api'
-
-/* -------------------------------------------------------------------------- */
+import type { SubmitDealRequest, SubmitDealResponse } from '../../lib/supplier-api'
+import { Input } from '../ui/input'
+import { Textarea } from '../ui/textarea'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { Label } from '../ui/label'
 /*  Shared presentational helpers                                             */
 /* -------------------------------------------------------------------------- */
 
@@ -1135,5 +1140,377 @@ export function SupplierStatusBadges({ recordId }: { recordId: number }) {
             {prospectStatus && <Badge variant="default">{prospectStatus}</Badge>}
             {lastCall && <Badge variant="neutral">{lastCall}</Badge>}
         </>
+    )
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Deal Opportunities                                                        */
+/* -------------------------------------------------------------------------- */
+
+interface DealSubmissionState {
+    step: 'form' | 'submitting' | 'success' | 'error'
+    response?: SubmitDealResponse
+    error?: unknown
+}
+
+export function SupplierDealOpportunitiesCard({ recordId }: { recordId: number }) {
+    const { data: formOptionsData, isLoading: optionsLoading, isError: optionsError, error: optionsErr } = useDealFormOptions()
+    const submitDealMutation = useSubmitDeal()
+    const [submissionState, setSubmissionState] = useState<DealSubmissionState>({ step: 'form' })
+    const [formData, setFormData] = useState<SubmitDealRequest>({
+        materialType: '',
+        materialTypeOther: '',
+        quantity: undefined,
+        unit: '',
+        quantityText: '',
+        packaging: '',
+        readyToShipBy: '',
+        askingPrice: undefined,
+        askingPriceUnit: '',
+        askingPriceText: '',
+        notes: '',
+    })
+
+    const formOptions = formOptionsData
+    const materialTypes = formOptions?.materialTypes.filter((m) => m.available) ?? []
+    const packagings = formOptions?.packagings.filter((p) => p.available) ?? []
+    const units = formOptions?.units.filter((u) => u.available) ?? []
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setSubmissionState({ step: 'submitting' })
+
+        // Generate idempotency key
+        const idempotencyKey = crypto.randomUUID()
+
+        try {
+            const response = await submitDealMutation.mutateAsync({
+                recordId,
+                request: formData,
+                idempotencyKey,
+            })
+            setSubmissionState({ step: 'success', response })
+        } catch (error) {
+            setSubmissionState({ step: 'error', error })
+        }
+    }
+
+    const handleChange = (field: keyof SubmitDealRequest, value: string | number | undefined) => {
+        setFormData((prev) => ({ ...prev, [field]: value }))
+    }
+
+    const handleReset = () => {
+        setFormData({
+            materialType: '',
+            materialTypeOther: '',
+            quantity: undefined,
+            unit: '',
+            quantityText: '',
+            packaging: '',
+            readyToShipBy: '',
+            askingPrice: undefined,
+            askingPriceUnit: '',
+            askingPriceText: '',
+            notes: '',
+        })
+        setSubmissionState({ step: 'form' })
+    }
+
+    const selectedMaterialType = materialTypes.find((m) => m.code === formData.materialType)
+    const showOtherMaterial = selectedMaterialType?.requiresOtherText
+
+    if (optionsLoading) {
+        return (
+            <DataSection
+                title="Submit a Deal"
+                isLoading={true}
+                isError={false}
+                error={null}
+            >
+                <SectionSkeleton />
+            </DataSection>
+        )
+    }
+
+    if (optionsError) {
+        return (
+            <DataSection
+                title="Submit a Deal"
+                isLoading={false}
+                isError={true}
+                error={optionsErr}
+            >
+                <SectionError error={optionsErr} />
+            </DataSection>
+        )
+    }
+
+    if (submissionState.step === 'success' && submissionState.response) {
+        const response = submissionState.response
+        return (
+            <DataSection title="Submit a Deal" isLoading={false} isError={false} error={null}>
+                <div className="space-y-4">
+                    <div className="flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50/70 p-4">
+                        <CheckCircle className="h-6 w-6 shrink-0 text-brand-600" />
+                        <div>
+                            <p className="font-medium text-ink-900">Deal submitted successfully!</p>
+                            <p className="text-sm text-muted-foreground">
+                                Deal ID: {response.dealId ?? response.dealRecordId}
+                                {response.inventoryLineCreated ? ' · Inventory line created' : ' · No inventory line (quantity needed for scoring)'}
+                            </p>
+                            {response.agentStatus && (
+                                <p className="text-sm text-muted-foreground mt-1">
+                                    Agent Status: <span className="font-medium">{response.agentStatus}</span>
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={handleReset}>
+                        <Plus className="h-4 w-4" />
+                        Submit Another Deal
+                    </Button>
+                </div>
+            </DataSection>
+        )
+    }
+
+    if (submissionState.step === 'error') {
+        return (
+            <DataSection title="Submit a Deal" isLoading={false} isError={false} error={null}>
+                <div className="space-y-4">
+                    <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50/70 p-4">
+                        <XCircle className="h-6 w-6 shrink-0 text-red-600" />
+                        <div>
+                            <p className="font-medium text-red-900">Failed to submit deal</p>
+                            <p className="text-sm text-red-700">{adminErrorMessage(submissionState.error)}</p>
+                        </div>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setSubmissionState({ step: 'form' })}>
+                        Try Again
+                    </Button>
+                </div>
+            </DataSection>
+        )
+    }
+
+    // Default: show the form
+    return (
+        <DataSection title="Submit a Deal" isLoading={false} isError={false} error={null}>
+            <form onSubmit={handleSubmit} className="space-y-6">
+                {/* Material Type */}
+                <div className="space-y-2">
+                    <Label htmlFor="materialType">Material Type <span className="text-red-500">*</span></Label>
+                    <Select
+                        value={formData.materialType}
+                        onValueChange={(value) => handleChange('materialType', value)}
+                        disabled={submissionState.step === 'submitting'}
+                    >
+                        <SelectTrigger>
+                            <SelectValue placeholder="Select material type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {materialTypes.map((material) => (
+                                <SelectItem key={material.code} value={material.code} disabled={!material.available}>
+                                    {material.label} {!material.available && '(unavailable)'}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                        Choose the type of material you're offering.
+                    </p>
+                </div>
+
+                {/* Other Material Type */}
+                {showOtherMaterial && (
+                    <div className="space-y-2">
+                        <Label htmlFor="materialTypeOther">Material Description <span className="text-red-500">*</span></Label>
+                        <Input
+                            id="materialTypeOther"
+                            value={formData.materialTypeOther ?? ''}
+                            onChange={(e) => handleChange('materialTypeOther', e.target.value)}
+                            placeholder="Describe the material (e.g., 'Cast Iron Engine Blocks')"
+                            disabled={submissionState.step === 'submitting'}
+                            required
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Required when selecting "Other" as the material type.
+                        </p>
+                    </div>
+                )}
+
+                <hr className="border-border my-4" />
+
+                {/* Quantity & Unit */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                        <Label htmlFor="quantityText">Quantity <span className="text-red-500">*</span></Label>
+                        <Input
+                            id="quantityText"
+                            value={formData.quantityText ?? ''}
+                            onChange={(e) => handleChange('quantityText', e.target.value)}
+                            placeholder="e.g., 20 NT, 40,000 lbs, 15 pcs"
+                            disabled={submissionState.step === 'submitting'}
+                            required
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Enter quantity with unit (e.g., "20 NT", "40000 lbs", "15 pieces").
+                        </p>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="unit">Unit</Label>
+                        <Select
+                            value={formData.unit}
+                            onValueChange={(value) => handleChange('unit', value)}
+                            disabled={submissionState.step === 'submitting'}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Auto-detected from quantity" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {units.map((unit) => (
+                                    <SelectItem key={unit.code} value={unit.code} disabled={!unit.available}>
+                                        {unit.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                            Optional: will be auto-detected from quantity text.
+                        </p>
+                    </div>
+                </div>
+
+                {/* Packaging */}
+                <div className="space-y-2">
+                    <Label htmlFor="packaging">Packaging / Preparation <span className="text-red-500">*</span></Label>
+                    <Select
+                        value={formData.packaging}
+                        onValueChange={(value) => handleChange('packaging', value)}
+                        disabled={submissionState.step === 'submitting'}
+                    >
+                        <SelectTrigger>
+                            <SelectValue placeholder="Select packaging" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {packagings.map((packaging) => (
+                                <SelectItem key={packaging.code} value={packaging.code} disabled={!packaging.available}>
+                                    {packaging.label} {!packaging.available && '(unavailable)'}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                {/* Ready to Ship By */}
+                <div className="space-y-2">
+                    <Label htmlFor="readyToShipBy">Ready to Ship By <span className="text-red-500">*</span></Label>
+                    <Input
+                        id="readyToShipBy"
+                        type="date"
+                        value={formData.readyToShipBy ?? ''}
+                        onChange={(e) => handleChange('readyToShipBy', e.target.value)}
+                        min={new Date().toISOString().split('T')[0]}
+                        disabled={submissionState.step === 'submitting'}
+                        required
+                    />
+                    <p className="text-xs text-muted-foreground">
+                        Earliest date the material can be shipped (America/Chicago timezone).
+                    </p>
+                </div>
+
+                <hr className="border-border my-4" />
+
+                {/* Asking Price */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                        <Label htmlFor="askingPriceText">Asking Price <span className="text-red-500">*</span></Label>
+                        <Input
+                            id="askingPriceText"
+                            value={formData.askingPriceText ?? ''}
+                            onChange={(e) => handleChange('askingPriceText', e.target.value)}
+                            placeholder="e.g., $195/NT, 195 per ton, $0.12/lb"
+                            disabled={submissionState.step === 'submitting'}
+                            required
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            Enter price with unit (e.g., "$195/NT", "195 per ton", "$0.12/lb").
+                        </p>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="askingPriceUnit">Price Unit</Label>
+                        <Select
+                            value={formData.askingPriceUnit}
+                            onValueChange={(value) => handleChange('askingPriceUnit', value)}
+                            disabled={submissionState.step === 'submitting'}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Auto-detected from price" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {units.map((unit) => (
+                                    <SelectItem key={unit.code} value={unit.code} disabled={!unit.available}>
+                                        {unit.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                            Optional: will be auto-detected from price text.
+                        </p>
+                    </div>
+                </div>
+
+                {/* Notes */}
+                <div className="space-y-2">
+                    <Label htmlFor="notes">Notes</Label>
+                    <Textarea
+                        id="notes"
+                        value={formData.notes ?? ''}
+                        onChange={(e) => handleChange('notes', e.target.value)}
+                        placeholder="Gate code, forklift availability, special instructions..."
+                        disabled={submissionState.step === 'submitting'}
+                        rows={3}
+                        maxLength={4000}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                        Optional. Up to 4,000 characters.
+                    </p>
+                </div>
+
+                {/* Submit Button */}
+                <div className="flex flex-col gap-3 sm:flex-row">
+                    <Button
+                        type="submit"
+                        disabled={submissionState.step === 'submitting'}
+                        className="w-full sm:w-auto"
+                        size="lg"
+                    >
+                        {submissionState.step === 'submitting' ? (
+                            <>
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                Submitting...
+                            </>
+                        ) : (
+                            <>
+                                <FileText className="h-4 w-4" />
+                                Submit Deal
+                            </>
+                        )}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleReset}
+                        disabled={submissionState.step === 'submitting'}
+                        className="w-full sm:w-auto"
+                    >
+                        Clear Form
+                    </Button>
+                </div>
+            </form>
+        </DataSection>
     )
 }

@@ -803,3 +803,143 @@ export function getSupplierConsumerDistanceFilterOptions(
         `/api/suppliers/${recordId}/consumer-distances/filter-options${query ? `?${query}` : ''}`
     )
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Deal Opportunities                                                         */
+/* -------------------------------------------------------------------------- */
+
+export interface DealChoice {
+    code: string
+    label: string
+    available: boolean
+    requiresOtherText: boolean
+}
+
+export interface DealFormOptions {
+    materialTypes: DealChoice[]
+    packagings: DealChoice[]
+    units: DealChoice[]
+}
+
+export interface SubmitDealRequest {
+    materialType?: string
+    materialTypeOther?: string
+    quantity?: number
+    unit?: string
+    quantityText?: string
+    packaging?: string
+    readyToShipBy?: string
+    askingPrice?: number
+    askingPriceUnit?: string
+    askingPriceText?: string
+    notes?: string
+}
+
+export interface SubmitDealResponse {
+    dealRecordId: number
+    dealId: string | null
+    supplierAccount: string | null
+    status: string | null
+    agentStatus: string | null
+    inventoryLineCreated: boolean
+    message: string
+}
+
+export interface DealListItem {
+    recordId: number
+    dealId: string | null
+    relatedSupplier: number | null
+    supplierAccount: string | null
+    materialType: string | null
+    quantity: number | null
+    measurement: string | null
+    preparation: string | null
+    availability: string | null
+    targetPrice: number | null
+    summary: string | null
+    status: string | null
+    agentStatus: string | null
+    dateCreated: string | null
+}
+
+export interface DealListResponse {
+    items: DealListItem[]
+    totalRecords: number
+    skip: number
+    top: number
+    freshness: DataFreshness
+}
+
+export type SupplierDealListItem = Omit<DealListItem, 'summary' | 'agentStatus' | 'relatedSupplier'>
+
+export interface SupplierDealListResponse {
+    items: SupplierDealListItem[]
+    totalRecords: number
+    skip: number
+    top: number
+    freshness: DataFreshness
+}
+
+export interface SupplierDealListParams {
+    skip?: number
+    top?: number
+}
+
+export interface DealListParams {
+    status?: string[]
+    supplierId?: number
+    dateFrom?: string
+    dateTo?: string
+    skip?: number
+    top?: number
+    sortBy?: string
+    sortDir?: 'asc' | 'desc'
+    search?: string
+    since?: string
+}
+
+export function getDealFormOptions(): Promise<DealFormOptions> {
+    return apiClient.fetchWithAuth<DealFormOptions>('/api/suppliers/deals/options')
+}
+
+export function submitDeal(
+    recordId: number,
+    request: SubmitDealRequest,
+    idempotencyKey?: string
+): Promise<SubmitDealResponse> {
+    const headers: Record<string, string> = {}
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
+    return apiClient.fetchWithAuth<SubmitDealResponse>(`/api/suppliers/${recordId}/deals`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(request),
+    })
+}
+
+export function listDeals(params: DealListParams = {}): Promise<DealListResponse> {
+    const searchParams = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== '' && Array.isArray(value) ? value.length > 0 : true) {
+            if (Array.isArray(value)) {
+                for (const v of value) searchParams.append(key, String(v))
+            } else {
+                searchParams.append(key, String(value))
+            }
+        }
+    }
+    const query = searchParams.toString()
+    return apiClient.fetchWithAuth<DealListResponse>(`/api/suppliers/deals${query ? `?${query}` : ''}`)
+}
+
+export function listSupplierDeals(
+    recordId: number,
+    params: SupplierDealListParams = {}
+): Promise<SupplierDealListResponse> {
+    const searchParams = new URLSearchParams()
+    if (params.skip !== undefined) searchParams.set('skip', String(params.skip))
+    if (params.top !== undefined) searchParams.set('top', String(params.top))
+    const query = searchParams.toString()
+    return apiClient.fetchWithAuth<SupplierDealListResponse>(
+        `/api/suppliers/${recordId}/deals${query ? `?${query}` : ''}`
+    )
+}

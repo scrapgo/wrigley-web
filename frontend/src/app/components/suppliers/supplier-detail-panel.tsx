@@ -30,6 +30,7 @@ import {
     SupplierCallNotesHistoryCard,
     SupplierCallProspectStatusCard,
     SupplierContactsCard,
+    SupplierDealOpportunitiesCard,
     SupplierDispatchRecordsCard,
     SupplierInStockItemsCard,
     SupplierOtherProspectInformationCard,
@@ -38,6 +39,7 @@ import {
     SupplierYardCapabilitiesCard,
     SupplierStatusBadges,
 } from './supplier-detail-sections'
+import { SupplierDealsList } from '../deals/supplier-deals-list'
 import { formatCurrency, formatNumber, htmlToText } from '../../lib/supplier-format'
 import { ConsumerDistancesFilters } from './consumer-distances-filters'
 import { ConsumerDistancesTable } from './consumer-distances-table'
@@ -295,13 +297,14 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
 
             {/* Tabs */}
             <Tabs defaultValue="overview">
-                <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:w-auto sm:grid-cols-3 lg:inline-flex lg:h-11 lg:w-auto">
-                    <TabsTrigger value="overview" className="min-h-10 px-2 sm:px-3">Overview</TabsTrigger>
-                    <TabsTrigger value="materials" className="min-h-10 px-2 sm:px-3">Materials &amp; Pricing</TabsTrigger>
-                    <TabsTrigger value="calls" className="min-h-10 px-2 sm:px-3">Call History</TabsTrigger>
-                    <TabsTrigger value="contacts" className="min-h-10 px-2 sm:px-3">Contacts</TabsTrigger>
-                    <TabsTrigger value="distances" className="min-h-10 px-2 sm:px-3">Consumer Distances</TabsTrigger>
-                    <TabsTrigger value="documents" className="min-h-10 px-2 sm:px-3">Documents &amp; Other</TabsTrigger>
+                <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:w-auto sm:grid-cols-4 lg:inline-flex lg:h-11 lg:w-auto">
+                    <TabsTrigger value="overview" className="min-h-10 min-w-0 px-2 text-center whitespace-normal leading-tight sm:px-3">Overview</TabsTrigger>
+                    <TabsTrigger value="materials" className="min-h-10 min-w-0 px-2 text-center whitespace-normal leading-tight sm:px-3">Materials &amp; Pricing</TabsTrigger>
+                    <TabsTrigger value="calls" className="min-h-10 min-w-0 px-2 text-center whitespace-normal leading-tight sm:px-3">Call History</TabsTrigger>
+                    <TabsTrigger value="contacts" className="min-h-10 min-w-0 px-2 text-center whitespace-normal leading-tight sm:px-3">Contacts</TabsTrigger>
+                    <TabsTrigger value="distances" className="min-h-10 min-w-0 px-2 text-center whitespace-normal leading-tight sm:px-3">Consumer Distances</TabsTrigger>
+                    <TabsTrigger value="deals" className="min-h-10 min-w-0 px-2 text-center whitespace-normal leading-tight sm:px-3">Deal Opportunities</TabsTrigger>
+                    <TabsTrigger value="documents" className="min-h-10 min-w-0 px-2 text-center whitespace-normal leading-tight sm:px-3">Documents &amp; Other</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview">
@@ -506,6 +509,13 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
                                 )}
                             </CardContent>
                         </Card>
+                    </div>
+                </TabsContent>
+
+                <TabsContent value="deals">
+                    <div className="space-y-6">
+                        <SupplierDealsList recordId={supplier.recordId} />
+                        <SupplierDealOpportunitiesCard recordId={supplier.recordId} />
                     </div>
                 </TabsContent>
 

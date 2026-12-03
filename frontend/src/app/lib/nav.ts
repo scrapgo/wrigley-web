@@ -1,19 +1,19 @@
 import type { ComponentType } from 'react'
-import { LayoutDashboard, ScrollText, ShieldCheck, UserCog, Users, FileText } from 'lucide-react'
+import { LayoutDashboard, ScrollText, ShieldCheck, UserCog, Users, FileText, Target } from 'lucide-react'
 
 /** The admin page's tabs, each a `?tab=` value on `/admin`. */
 export const ADMIN_TABS = ['home', 'users', 'access', 'audit', 'reports'] as const
 
 export type AdminTab = (typeof ADMIN_TABS)[number]
 
-export type NavKey = 'home' | 'suppliers' | 'supplier-dashboard' | AdminTab | 'admin' | 'settings'
+export type NavKey = 'home' | 'suppliers' | 'deals' | 'supplier-dashboard' | AdminTab | 'admin' | 'settings'
 
 export interface NavItem {
     key: NavKey
     label: string
     icon: ComponentType<{ className?: string }>
     section: 'Workspace' | 'Administration'
-    to: '/dashboard' | '/suppliers' | '/admin' | '/supplier/dashboard'
+    to: '/dashboard' | '/suppliers' | '/deals' | '/admin' | '/supplier/dashboard'
     /** The `/admin` tab this entry opens. */
     tab?: AdminTab
     /** Shown to callers holding any of these permission keys. */
@@ -30,6 +30,14 @@ export const NAV: NavItem[] = [
         section: 'Workspace',
         to: '/suppliers',
         anyOf: ['suppliers.view_all', 'suppliers.view_own'],
+    },
+    {
+        key: 'deals',
+        label: 'Deal Pipeline',
+        icon: Target,
+        section: 'Workspace',
+        to: '/deals',
+        anyOf: ['suppliers.view_all'],
     },
     {
         key: 'home',

@@ -420,15 +420,10 @@ public sealed class SupplierService(
         }
     }
 
-    /// <summary>The caller's supplier scope, or null when they hold no supplier view permission at all.</summary>
-    private async Task<SupplierScope?> GetScopeAsync(CancellationToken cancellationToken)
-    {
-        if (!await userContext.HasPermissionAsync(SupplierPermissions.ViewAll, cancellationToken)
-            && !await userContext.HasPermissionAsync(SupplierPermissions.ViewOwn, cancellationToken))
-        {
-            return null;
-        }
-
-        return await userContext.GetSupplierScopeAsync(cancellationToken);
-    }
+    /// <summary>
+    /// Gets the caller's supplier scope if they hold at least one supplier view permission.
+    /// Returns null when they have no supplier view permission at all.
+    /// </summary>
+    private async Task<SupplierScope?> GetScopeAsync(CancellationToken cancellationToken) =>
+        await userContext.GetScopeIfPermittedAsync(cancellationToken);
 }

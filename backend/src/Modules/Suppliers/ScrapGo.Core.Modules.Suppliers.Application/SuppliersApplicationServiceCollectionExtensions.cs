@@ -6,11 +6,12 @@ namespace ScrapGo.Core.Modules.Suppliers.Application;
 
 public static class SuppliersApplicationServiceCollectionExtensions
 {
-    /// <summary>The Suppliers module's application services: <see cref="SupplierService"/> and the report trigger.</summary>
+    /// <summary>The Suppliers module's application services: <see cref="SupplierService"/>, <see cref="DealService"/>, and the report trigger.</summary>
     public static IServiceCollection AddSuppliersApplication(this IServiceCollection services)
     {
         services
             .AddScoped<SupplierService>()
+            .AddScoped<DealService>()
             .AddScoped<ReportTriggerService>()
             .AddScoped<DealSubmissionService>();
 

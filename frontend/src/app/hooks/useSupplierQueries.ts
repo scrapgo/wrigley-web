@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import {
     getSupplier,
@@ -27,6 +27,13 @@ import {
     type ConsumerDistancesParams,
     type RadiusBasis,
     type DropdownOption,
+    getDealFormOptions,
+    listSupplierDeals,
+    submitDeal,
+    listDeals,
+    type SubmitDealRequest,
+    type DealListParams,
+    type SupplierDealListParams,
 } from '../lib/supplier-api'
 
 /* -------------------------------------------------------------------------- */
@@ -60,6 +67,9 @@ export const supplierKeys = {
         ['suppliers', 'detail', recordId, 'consumer-distances', 'filter-options', radius ?? null, radiusBasis ?? null] as const,
     catalogs: ['suppliers', 'catalogs'] as const,
     statusFilters: ['suppliers', 'status-filters'] as const,
+    dealFormOptions: ['suppliers', 'deals', 'form-options'] as const,
+    deals: (params: DealListParams) => ['suppliers', 'deals', 'list', params] as const,
+    supplierDeals: (recordId: number) => ['suppliers', 'detail', recordId, 'deal-opportunities'] as const,
 }
 
 /* -------------------------------------------------------------------------- */
@@ -279,4 +289,61 @@ export function catalogLabel(
 ): string | null {
     if (value == null) return null
     return catalog?.[key]?.[value] ?? value
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Deal Opportunities                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The form's dropdown options: codes and labels for material types, packagings, and units.
+ * Static, so cached for the session.
+ */
+export function useDealFormOptions() {
+    return useQuery({
+        queryKey: supplierKeys.dealFormOptions,
+        staleTime: Infinity,
+        queryFn: getDealFormOptions,
+    })
+}
+
+/**
+ * Submit a deal for a supplier.
+ * Uses a mutation so it can show loading state and handle errors properly.
+ */
+export function useSubmitDeal() {
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: ({ recordId, request, idempotencyKey }: {
+            recordId: number
+            request: SubmitDealRequest
+            idempotencyKey?: string
+        }) => submitDeal(recordId, request, idempotencyKey),
+        onSuccess: (_response, { recordId }) => Promise.all([
+            queryClient.invalidateQueries({ queryKey: supplierKeys.supplierDeals(recordId) }),
+            queryClient.invalidateQueries({ queryKey: ['suppliers', 'deals', 'list'] }),
+        ]),
+    })
+}
+
+/**
+ * List deal opportunities across suppliers.
+ * Supports filtering, sorting, and pagination.
+ */
+export function useDeals(params: DealListParams = {}, enabled = true) {
+    return useQuery({
+        queryKey: supplierKeys.deals(params),
+        queryFn: () => listDeals(params),
+        placeholderData: (previous) => previous,
+        enabled,
+    })
+}
+
+/** List the caller-visible opportunities for one supplier. */
+export function useSupplierDeals(recordId: number, params: SupplierDealListParams = {}) {
+    return useQuery({
+        queryKey: [...supplierKeys.supplierDeals(recordId), params],
+        queryFn: () => listSupplierDeals(recordId, params),
+    })
 }

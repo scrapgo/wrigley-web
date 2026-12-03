@@ -1,22 +1,214 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using ScrapGo.Core.Modules.Suppliers.Api.Suppliers;
 using ScrapGo.Core.Modules.Suppliers.Application.Deals;
+using ScrapGo.Core.Modules.Suppliers.Application.Suppliers;
+using ScrapGo.Core.Shared.Infrastructure.Web;
+using ScrapGo.Core.Shared.Kernel.Quickbase;
 
 namespace ScrapGo.Core.Modules.Suppliers.Api.Deals;
 
 /// <summary>
-/// Submit a Deal: creates a Quickbase Deal Opportunity for a supplier in the caller's
-/// scope. The supplier is the route's record id, never the body's.
+/// Deal Opportunities: internal users can list deals; scoped users can submit them.
 /// </summary>
 [ApiController]
-[RequirePermission(SupplierPermissions.SubmitDeal)]
 [Route("api/suppliers")]
 [Produces("application/json")]
-public sealed class SupplierDealsController(DealSubmissionService deals) : ControllerBase
+public sealed class SupplierDealsController(
+    DealService deals,
+    DealSubmissionService submissions,
+    ILogger<SupplierDealsController> logger) : ControllerBase
 {
+    private static readonly IReadOnlySet<string> AllowedSortFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "RecordId", "DealId", "DateCreated", "Status", "TargetPrice", "SupplierAccount"
+    };
+
+    /// <summary>Lists deal opportunities across suppliers for internal users.</summary>
+    [HttpGet("deals")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
+    [EndpointSummary("List deal opportunities")]
+    [EndpointDescription(
+        "Returns a paginated list of Deal Opportunity records. " +
+        "Internal users with `suppliers.view_all` can view opportunities across suppliers. " +
+        "Supports filtering by status, supplier, and date range, with sorting and pagination.")]
+    [ProducesResponseType<DealListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> List(
+        [FromQuery] string[]? status,
+        [FromQuery] int? supplierId,
+        [FromQuery] string? dateFrom,
+        [FromQuery] string? dateTo,
+        [FromQuery] string? search,
+        [FromQuery] string? since,
+        [FromQuery] int skip = 0,
+        [FromQuery] int top = 50,
+        [FromQuery] string? sortBy = null,
+        [FromQuery] string? sortDir = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (top is < 1 or > 1000 || skip < 0)
+        {
+            return SupplierProblems.For(
+                SupplierOutcome.InvalidQuery,
+                "skip must be 0 or more and top must be between 1 and 1000.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortBy) && !AllowedSortFields.Contains(sortBy))
+        {
+            var problem = ProblemResults.Create(
+                StatusCodes.Status400BadRequest,
+                "Invalid sort field",
+                $"The sort field '{sortBy}' is not valid. Allowed values: {string.Join(", ", AllowedSortFields.OrderBy(x => x))}.",
+                "invalid_sort_field");
+            return problem.ToActionResult();
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortDir)
+            && !sortDir.Equals("asc", StringComparison.OrdinalIgnoreCase)
+            && !sortDir.Equals("desc", StringComparison.OrdinalIgnoreCase))
+        {
+            return SupplierProblems.For(SupplierOutcome.InvalidQuery, "sortDir must be 'asc' or 'desc'.");
+        }
+
+        DateOnly? from = null;
+        if (!string.IsNullOrWhiteSpace(dateFrom))
+        {
+            if (!DateOnly.TryParseExact(dateFrom, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedFrom))
+            {
+                return SupplierProblems.For(SupplierOutcome.InvalidQuery, "dateFrom must be a date in yyyy-MM-dd format.");
+            }
+            from = parsedFrom;
+        }
+
+        DateOnly? to = null;
+        if (!string.IsNullOrWhiteSpace(dateTo))
+        {
+            if (!DateOnly.TryParseExact(dateTo, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo))
+            {
+                return SupplierProblems.For(SupplierOutcome.InvalidQuery, "dateTo must be a date in yyyy-MM-dd format.");
+            }
+            to = parsedTo;
+        }
+
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
+        {
+            return SupplierProblems.For(SupplierOutcome.InvalidQuery, "dateFrom must be on or before dateTo.");
+        }
+
+        DateTime? sinceParsed = null;
+        if (!string.IsNullOrWhiteSpace(since))
+        {
+            if (!DateTime.TryParse(since, out var parsed))
+            {
+                var problem = ProblemResults.Create(
+                    StatusCodes.Status400BadRequest,
+                    "Invalid since parameter",
+                    "The 'since' parameter must be a valid ISO 8601 timestamp (e.g., 2026-01-15T10:30:00Z).",
+                    "invalid_since_format");
+                return problem.ToActionResult();
+            }
+            sinceParsed = parsed;
+        }
+
+        Sourced<DealPage> result;
+        try
+        {
+            result = await deals.ListAsync(
+                status?.Length > 0 ? status : null,
+                supplierId,
+                from,
+                to,
+                search,
+                sinceParsed,
+                skip,
+                top,
+                sortBy,
+                sortDir,
+                cancellationToken);
+        }
+        catch (DealSourceUnavailableException ex)
+        {
+            logger.LogWarning(ex, "Deal opportunities could not be read from the Quickbase source.");
+            return SupplierProblems.For(SupplierOutcome.SourceUnavailable);
+        }
+
+        var response = new DealListResponse(
+            result.Value.Items,
+            result.Value.TotalRecords,
+            skip,
+            top,
+            result.Freshness);
+
+        return Ok(response);
+    }
+
+    /// <summary>Lists opportunities for one supplier within the caller's supplier scope.</summary>
+    [HttpGet("{recordId:int}/deals")]
+    [RequirePermission(SupplierPermissions.ViewAll, SupplierPermissions.ViewOwn)]
+    [EndpointSummary("List a supplier's deal opportunities")]
+    [ProducesResponseType<SupplierDealListResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
+    public async Task<IActionResult> ListForSupplier(
+        int recordId,
+        [FromQuery] int skip = 0,
+        [FromQuery] int top = 50,
+        CancellationToken cancellationToken = default)
+    {
+        if (top is < 1 or > 1000 || skip < 0)
+        {
+            return SupplierProblems.For(
+                SupplierOutcome.InvalidQuery,
+                "skip must be 0 or more and top must be between 1 and 1000.");
+        }
+
+        Sourced<DealPage>? result;
+        try
+        {
+            result = await deals.ListForSupplierAsync(recordId, skip, top, cancellationToken);
+        }
+        catch (DealSourceUnavailableException ex)
+        {
+            logger.LogWarning(ex, "Deal opportunities for supplier {SupplierRecordId} could not be read from Quickbase.", recordId);
+            return SupplierProblems.For(SupplierOutcome.SourceUnavailable);
+        }
+
+        if (result is null)
+        {
+            return SupplierProblems.For(SupplierOutcome.NotFound);
+        }
+
+        var response = new SupplierDealListResponse(
+            result.Value.Items.Select(item => new SupplierDealListItemDto(
+                item.RecordId,
+                item.DealId,
+                item.SupplierAccount,
+                item.MaterialType,
+                item.Quantity,
+                item.Measurement,
+                item.Preparation,
+                item.Availability,
+                item.TargetPrice,
+                item.Status,
+                item.DateCreated)).ToArray(),
+            result.Value.TotalRecords,
+            skip,
+            top,
+            result.Freshness);
+
+        return Ok(response);
+    }
+
     /// <summary>Submits a deal for the supplier; 201 with the new deal.</summary>
     [HttpPost("{recordId:int}/deals")]
+    [RequirePermission(SupplierPermissions.SubmitDeal)]
     [Consumes("application/json")]
     [EndpointSummary("Submit a deal (Quickbase Deal Opportunity) for the supplier")]
     [EndpointDescription(
@@ -39,7 +231,7 @@ public sealed class SupplierDealsController(DealSubmissionService deals) : Contr
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
         CancellationToken cancellationToken)
     {
-        var result = await deals.SubmitAsync(recordId, request, idempotencyKey, cancellationToken);
+        var result = await submissions.SubmitAsync(recordId, request, idempotencyKey, cancellationToken);
 
         return result switch
         {
@@ -67,7 +259,7 @@ public sealed class SupplierDealsController(DealSubmissionService deals) : Contr
     [HttpGet("deals/options")]
     [ProducesResponseType<DealFormOptionsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-    public IActionResult GetOptions() => Ok(deals.GetFormOptions());
+    public IActionResult GetOptions() => Ok(submissions.GetFormOptions());
 
     private IActionResult WriteFailed()
     {
@@ -80,3 +272,32 @@ public sealed class SupplierDealsController(DealSubmissionService deals) : Contr
         return problem.ToActionResult();
     }
 }
+
+/// <summary>Response for the list deals endpoint.</summary>
+public sealed record DealListResponse(
+    IReadOnlyList<DealListItemDto> Items,
+    int TotalRecords,
+    int Skip,
+    int Top,
+    ScrapGo.Core.Modules.Suppliers.Application.Suppliers.DataFreshness Freshness);
+
+/// <summary>Supplier-visible deal opportunities; excludes internal notes and agent scoring.</summary>
+public sealed record SupplierDealListItemDto(
+    int RecordId,
+    string? DealId,
+    string? SupplierAccount,
+    string? MaterialType,
+    decimal? Quantity,
+    string? Measurement,
+    string? Preparation,
+    string? Availability,
+    decimal? TargetPrice,
+    string? Status,
+    DateTimeOffset? DateCreated);
+
+public sealed record SupplierDealListResponse(
+    IReadOnlyList<SupplierDealListItemDto> Items,
+    int TotalRecords,
+    int Skip,
+    int Top,
+    ScrapGo.Core.Modules.Suppliers.Application.Suppliers.DataFreshness Freshness);

@@ -11,6 +11,7 @@ public static class SuppliersInfrastructureServiceCollectionExtensions
     public static IServiceCollection AddSuppliersInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<ISupplierSource, QuickbaseSupplierSource>();
+        services.AddScoped<IDealSource, QuickbaseDealSource>();
 
         services
             .AddOptions<ReportTriggerOptions>()

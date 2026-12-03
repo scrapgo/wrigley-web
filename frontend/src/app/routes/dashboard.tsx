@@ -7,9 +7,7 @@ import {
     Users,
     DollarSign,
     ArrowUpRight,
-    Plus,
     FileText,
-    MapPin,
     CheckCircle2,
     Clock,
     Package,
@@ -19,6 +17,8 @@ import {
     Gauge,
     CalendarClock,
     Building2,
+    Eye,
+    ExternalLink,
 } from 'lucide-react'
 
 import { AppShell } from '../components/app-shell'
@@ -37,6 +37,12 @@ import {
 } from '../components/dashboard-widgets'
 import { cn } from '../lib/utils'
 import { useAuth } from '../hooks/useAuth'
+import { useAccess } from '../hooks/useAccess'
+import { useDeals } from '../hooks/useSupplierQueries'
+import { formatCurrency } from '../lib/supplier-format'
+import { hasNewDealsSinceLastVisit } from '../lib/deal-storage'
+import type { DealListItem } from '../lib/supplier-api'
+import { DealDetailsDialog } from '../components/deals/deal-details-dialog'
 
 export const Route = createFileRoute('/dashboard')({
     component: () => (
@@ -100,91 +106,30 @@ const TICKER: TickerItem[] = [
     { symbol: 'BRASS', name: 'Yellow Brass', price: '$2.05/lb', change: '-1.2%', trend: 'down' },
 ]
 
-const OPPORTUNITIES = [
-    {
-        id: 'OPP-2041',
-        material: 'HMS 80:20',
-        seller: 'Midwest Metals',
-        location: 'Chicago, IL',
-        value: '$18,400',
-        status: 'Qualified',
-    },
-    {
-        id: 'OPP-2042',
-        material: 'Aluminum Wheels',
-        seller: 'Great Lakes Auto',
-        location: 'Gary, IN',
-        value: '$9,120',
-        status: 'New',
-    },
-    {
-        id: 'OPP-2043',
-        material: 'Crushed Cars',
-        seller: 'Toledo Salvage',
-        location: 'Toledo, OH',
-        value: '$22,750',
-        status: 'Contacted',
-    },
-    {
-        id: 'OPP-2044',
-        material: 'Copper #2',
-        seller: 'Brew City Recycling',
-        location: 'Milwaukee, WI',
-        value: '$31,600',
-        status: 'Qualified',
-    },
-]
-
-const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'neutral' | 'default'> = {
-    Qualified: 'success',
-    New: 'default',
-    Contacted: 'warning',
+const STATUS_VARIANT: Record<string, 'success' | 'warning' | 'neutral' | 'default' | 'outline'> = {
+    'Deal Uploaded': 'default',
+    'Assigned to AM': 'warning',
+    'Deal Qualified': 'success',
+    'Need Freight and Price': 'neutral',
+    'Need Price and Need Freight': 'neutral',
+    'Need Price': 'neutral',
+    'Need Freight': 'neutral',
 }
-
-const ACTIVITY = [
-    {
-        icon: Truck,
-        text: 'Load #12345 assigned to Carrier ABC',
-        user: 'John Smith',
-        time: '2h ago',
-        tone: 'text-brand-600 bg-brand-50',
-    },
-    {
-        icon: CheckCircle2,
-        text: 'Supplier registration approved — Midwest Metals',
-        user: 'Sarah Johnson',
-        time: '5h ago',
-        tone: 'text-emerald-600 bg-emerald-50',
-    },
-    {
-        icon: DollarSign,
-        text: 'Pricing updated for Steel category',
-        user: 'Michael Brown',
-        time: '1d ago',
-        tone: 'text-amber-600 bg-amber-50',
-    },
-    {
-        icon: Package,
-        text: 'New opportunity published — #1 HMS (80:20)',
-        user: 'Dana Lee',
-        time: '1d ago',
-        tone: 'text-violet-600 bg-violet-50',
-    },
-]
-
-const APPS = [
-    { icon: TrendingUp, label: 'Pricing Index', tone: 'text-brand-600 bg-brand-50' },
-    { icon: Target, label: 'Opportunities', tone: 'text-violet-600 bg-violet-50' },
-    { icon: Truck, label: 'Loads & Freight', tone: 'text-emerald-600 bg-emerald-50' },
-    { icon: Users, label: 'Suppliers', tone: 'text-amber-600 bg-amber-50' },
-    { icon: MessageSquare, label: 'Messages', tone: 'text-sky-600 bg-sky-50' },
-    { icon: ShieldCheck, label: 'Access & Roles', tone: 'text-rose-600 bg-rose-50' },
-]
 
 function DashboardComponent() {
     const [loading, setLoading] = useState(true)
+    const [selectedDeal, setSelectedDeal] = useState<DealListItem | null>(null)
     const { isAuthenticated, isLoading } = useAuth()
+    const { can } = useAccess()
     const navigate = useNavigate()
+    const canViewDeals = can('suppliers.view_all')
+
+    // Fetch latest deals for the dashboard (top 5, sorted by date created desc)
+    const { data: dealsData, isLoading: dealsLoading } = useDeals({
+        top: 5,
+        sortBy: 'DateCreated',
+        sortDir: 'desc',
+    }, canViewDeals)
 
     useEffect(() => {
         const timer = setTimeout(() => setLoading(false), 900)
@@ -199,6 +144,8 @@ function DashboardComponent() {
         }
     }, [isLoading, isAuthenticated, navigate])
 
+    const deals = dealsData?.items ?? []
+
     return (
         <AppShell
             active="home"
@@ -210,10 +157,14 @@ function DashboardComponent() {
                         <FileText className="h-4 w-4" />
                         Reports
                     </Button>
-                    <Button size="sm">
-                        <Plus className="h-4 w-4" />
-                        New Opportunity
-                    </Button>
+                    {canViewDeals && (
+                        <Button size="sm" asChild>
+                            <Link to="/deals">
+                                <Target className="h-4 w-4" />
+                                Deal Pipeline
+                            </Link>
+                        </Button>
+                    )}
                 </>
             }
         >
@@ -238,10 +189,14 @@ function DashboardComponent() {
                             proactive line of communication with your team.
                         </p>
                         <div className="mt-5 flex flex-wrap items-center gap-3">
-                            <Button size="sm" className="bg-brand-500 hover:bg-brand-400">
-                                <Target className="h-4 w-4" />
-                                Review opportunities
-                            </Button>
+                            {canViewDeals && (
+                                <Button size="sm" className="bg-brand-500 hover:bg-brand-400" asChild>
+                                    <Link to="/deals">
+                                        <Target className="h-4 w-4" />
+                                        Review opportunities
+                                    </Link>
+                                </Button>
+                            )}
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -357,75 +312,114 @@ function DashboardComponent() {
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
-                {/* Opportunities table */}
-                <Card className="xl:col-span-2">
+                {/* Recent Deal Opportunities table */}
+                {canViewDeals && (
+                    <Card className="xl:col-span-2">
                     <CardHeader className="flex flex-row items-center justify-between space-y-0">
                         <CardTitle className="text-base font-semibold">
-                            Qualified Opportunities
+                            Recent Deal Opportunities
                         </CardTitle>
-                        <Button variant="ghost" size="sm" className="text-brand-600">
-                            View all
+                        <Button variant="ghost" size="sm" asChild className="text-brand-600">
+                            <Link to="/deals">
+                                View all
+                            </Link>
                         </Button>
                     </CardHeader>
                     <CardContent className="px-0">
-                        {loading ? (
+                        {dealsLoading ? (
                             <div className="space-y-3 px-6">
                                 {[...Array(4)].map((_, i) => (
                                     <Skeleton key={i} className="h-12 w-full" />
                                 ))}
                             </div>
+                        ) : deals.length === 0 ? (
+                            <div className="p-6 text-center text-muted-foreground">
+                                No deal opportunities found.
+                            </div>
                         ) : (
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[620px] text-sm">
+                                <table className="w-full min-w-[680px] text-sm">
                                     <thead>
                                         <tr className="border-y border-border bg-muted/50 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                            <th className="px-6 py-3">Opportunity</th>
+                                            <th className="px-6 py-3">Actions</th>
+                                            <th className="px-6 py-3">Deal ID</th>
                                             <th className="px-6 py-3">Material</th>
-                                            <th className="px-6 py-3">Seller</th>
+                                            <th className="px-6 py-3">Supplier</th>
                                             <th className="px-6 py-3">Status</th>
-                                            <th className="px-6 py-3 text-right">Est. Value</th>
+                                            <th className="px-6 py-3 text-right">Asking Price</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-border">
-                                        {OPPORTUNITIES.map((opp) => (
-                                            <tr
-                                                key={opp.id}
-                                                className="transition-colors hover:bg-muted/40"
-                                            >
-                                                <td className="px-6 py-3.5 font-semibold text-ink-900">
-                                                    {opp.id}
-                                                </td>
-                                                <td className="px-6 py-3.5 text-ink-700">
-                                                    {opp.material}
-                                                </td>
-                                                <td className="px-6 py-3.5">
-                                                    <span className="block text-ink-800">
-                                                        {opp.seller}
-                                                    </span>
-                                                    <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground">
-                                                        <MapPin className="h-3 w-3" />
-                                                        {opp.location}
-                                                    </span>
-                                                </td>
-                                                <td className="px-6 py-3.5">
-                                                    <Badge variant={STATUS_VARIANT[opp.status]}>
-                                                        {opp.status}
-                                                    </Badge>
-                                                </td>
-                                                <td className="px-6 py-3.5 text-right font-semibold text-ink-900">
-                                                    {opp.value}
-                                                </td>
-                                            </tr>
-                                        ))}
+                                            <tbody className="divide-y divide-border">
+                                                {deals.map((deal: DealListItem) => {
+                                                    const isNew = deal.dateCreated && hasNewDealsSinceLastVisit([deal])
+                                                    return (
+                                                        <tr key={deal.recordId} className="transition-colors hover:bg-muted/40">
+                                                            <td className="px-6 py-3.5 text-center">
+                                                                <div className="flex items-center justify-center gap-1">
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="p-1.5"
+                                                                        title="View deal details"
+                                                                        aria-label={`View details for deal ${deal.dealId ?? deal.recordId}`}
+                                                                        onClick={() => setSelectedDeal(deal)}
+                                                                    >
+                                                                        <Eye className="h-4 w-4" />
+                                                                    </Button>
+                                                                    {deal.relatedSupplier && (
+                                                                        <Button variant="ghost" size="sm" asChild>
+                                                                        <Link
+                                                                            to="/suppliers/$recordId"
+                                                                            params={{ recordId: deal.relatedSupplier.toString() }}
+                                                                            aria-label="Open supplier details"
+                                                                        >
+                                                                            <ExternalLink className="h-4 w-4" />
+                                                                            Supplier
+                                                                        </Link>
+                                                                    </Button>
+                                                                    )}
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-6 py-3.5 font-medium text-ink-900 font-mono text-xs">
+                                                                <span className="flex items-center gap-2">
+                                                                    {deal.dealId ?? deal.recordId}
+                                                                    {isNew && (
+                                                                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand-500 text-white text-[0.55rem] font-bold" title="New since last visit">
+                                                                            NEW
+                                                                        </span>
+                                                                    )}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-6 py-3.5 text-ink-700">{deal.materialType ?? '—'}</td>
+                                                            <td className="px-6 py-3.5">
+                                                                <span className="block text-ink-800">{deal.supplierAccount ?? '—'}</span>
+                                                                {deal.relatedSupplier && (
+                                                                    <span className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground font-mono">
+                                                                        Record #{deal.relatedSupplier}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-6 py-3.5">
+                                                                <Badge variant={STATUS_VARIANT[deal.status ?? ''] ?? 'outline'}>
+                                                                    {deal.status ?? '—'}
+                                                                </Badge>
+                                                            </td>
+                                                            <td className="px-6 py-3.5 text-right font-medium text-ink-900">
+                                                                {deal.targetPrice != null ? formatCurrency(deal.targetPrice) : '—'}
+                                                            </td>
+                                                        </tr>
+                                                    )
+                                                })}
                                     </tbody>
                                 </table>
                             </div>
                         )}
                     </CardContent>
                 </Card>
+                )}
 
                 {/* Activity feed */}
-                <Card>
+                <Card className={canViewDeals ? undefined : 'xl:col-span-3'}>
                     <CardHeader>
                         <CardTitle className="text-base font-semibold">Recent Activity</CardTitle>
                     </CardHeader>
@@ -444,22 +438,20 @@ function DashboardComponent() {
                             </div>
                         ) : (
                             <ol className="relative space-y-5">
-                                {ACTIVITY.map((item, i) => {
+                                {[
+                                    { icon: Truck, text: 'Load #12345 assigned to Carrier ABC', user: 'John Smith', time: '2h ago', tone: 'text-brand-600 bg-brand-50' },
+                                    { icon: CheckCircle2, text: 'Supplier registration approved — Midwest Metals', user: 'Sarah Johnson', time: '5h ago', tone: 'text-emerald-600 bg-emerald-50' },
+                                    { icon: DollarSign, text: 'Pricing updated for Steel category', user: 'Michael Brown', time: '1d ago', tone: 'text-amber-600 bg-amber-50' },
+                                    { icon: Package, text: 'New opportunity published — #1 HMS (80:20)', user: 'Dana Lee', time: '1d ago', tone: 'text-violet-600 bg-violet-50' },
+                                ].map((item, i) => {
                                     const Icon = item.icon
                                     return (
                                         <li key={i} className="flex items-start gap-3">
-                                            <span
-                                                className={cn(
-                                                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
-                                                    item.tone
-                                                )}
-                                            >
+                                            <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', item.tone)}>
                                                 <Icon className="h-4 w-4" />
                                             </span>
                                             <div className="min-w-0 flex-1">
-                                                <p className="text-sm leading-snug text-ink-800">
-                                                    {item.text}
-                                                </p>
+                                                <p className="text-sm leading-snug text-ink-800">{item.text}</p>
                                                 <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                                                     <span className="font-medium">{item.user}</span>
                                                     <span className="inline-flex items-center gap-1">
@@ -487,17 +479,16 @@ function DashboardComponent() {
                     </span>
                 </div>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-                    {APPS.map(({ icon: Icon, label, tone }) => (
-                        <button
-                            key={label}
-                            className="group flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-5 text-center shadow-soft transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-elevated"
-                        >
-                            <span
-                                className={cn(
-                                    'flex h-12 w-12 items-center justify-center rounded-xl transition-transform group-hover:scale-105',
-                                    tone
-                                )}
-                            >
+                    {[
+                        { icon: TrendingUp, label: 'Pricing Index', tone: 'text-brand-600 bg-brand-50' },
+                        { icon: Target, label: 'Opportunities', tone: 'text-violet-600 bg-violet-50' },
+                        { icon: Truck, label: 'Loads & Freight', tone: 'text-emerald-600 bg-emerald-50' },
+                        { icon: Users, label: 'Suppliers', tone: 'text-amber-600 bg-amber-50' },
+                        { icon: MessageSquare, label: 'Messages', tone: 'text-sky-600 bg-sky-50' },
+                        { icon: ShieldCheck, label: 'Access & Roles', tone: 'text-rose-600 bg-rose-50' },
+                    ].map(({ icon: Icon, label, tone }) => (
+                        <button key={label} className="group flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-5 text-center shadow-soft transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-elevated">
+                            <span className={cn('flex h-12 w-12 items-center justify-center rounded-xl transition-transform group-hover:scale-105', tone)}>
                                 <Icon className="h-5 w-5" />
                             </span>
                             <span className="text-sm font-medium text-ink-800">{label}</span>
@@ -505,7 +496,17 @@ function DashboardComponent() {
                     ))}
                 </div>
             </div>
+
+            <DealDetailsDialog
+                deal={selectedDeal}
+                onOpenChange={(open) => {
+                    if (!open) setSelectedDeal(null)
+                }}
+            />
         </AppShell>
     )
 }
+
+// Need to import Link for the JSX
+import { Link } from '@tanstack/react-router'
 

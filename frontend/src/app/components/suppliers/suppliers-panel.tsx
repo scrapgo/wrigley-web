@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, useEffect, useRef, type FormEvent } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight, Search, SortAsc, SortDesc, Filter, X, Eye, Edit } from 'lucide-react'
 
@@ -86,6 +86,9 @@ export function SuppliersPanel({ initialSearch = '' }: { initialSearch?: string 
     const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER)
     const [showFilters, setShowFilters] = useState(false)
 
+    // Debounce ref for search input
+    const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
     const { data, isFetching } = useSuppliers(search, 0, FETCH_PAGE_SIZE)
     const { can } = useAccess()
     const canViewInternal = can('suppliers.view_all')
@@ -101,11 +104,29 @@ export function SuppliersPanel({ initialSearch = '' }: { initialSearch?: string 
         setSkip(0)
     }
 
+    // Debounced search: update search state 300ms after user stops typing
+    const handleSearchChange = (value: string) => {
+        setSearchInput(value)
+        if (debounceRef.current) clearTimeout(debounceRef.current)
+        debounceRef.current = setTimeout(() => {
+            setSearch(value.trim())
+            setSkip(0)
+        }, 300)
+    }
+
     const onSubmit = (e: FormEvent) => {
         e.preventDefault()
-        setSkip(0)
+        if (debounceRef.current) clearTimeout(debounceRef.current)
         setSearch(searchInput.trim())
+        setSkip(0)
     }
+
+    // Cleanup on unmount
+    useEffect(() => {
+        return () => {
+            if (debounceRef.current) clearTimeout(debounceRef.current)
+        }
+    }, [])
 
     // Any filter change starts again at page 1, so a narrower list never leaves an empty page.
     const setFilterValue = (key: keyof FilterState, value: string) => {
@@ -200,12 +221,12 @@ export function SuppliersPanel({ initialSearch = '' }: { initialSearch?: string 
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={searchInput}
-                        onChange={(e) => setSearchInput(e.target.value)}
+                        onChange={(e) => handleSearchChange(e.target.value)}
                         placeholder="Search suppliers by name..."
                         className="pl-9"
                     />
                 </div>
-                <Button type="submit" variant="outline">
+                <Button type="submit" variant="outline" title="Search now">
                     <Search className="h-4 w-4" />
                     Search
                 </Button>

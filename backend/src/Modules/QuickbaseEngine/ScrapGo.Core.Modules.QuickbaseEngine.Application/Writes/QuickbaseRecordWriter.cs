@@ -69,7 +69,7 @@ public sealed class QuickbaseRecordWriter(
                 var wait = response.RetryAfter ?? Backoff(attempt, settings);
                 if (!canRetry || wait > settings.MaxRetryAfter)
                 {
-                    throw Failed(insert, 429, $"rate limited after {attempt} attempt(s)", response.Body);
+                    throw Failed(insert.TableId, "insert", 429, $"rate limited after {attempt} attempt(s)", response.Body);
                 }
 
                 logger.LogWarning("Quickbase insert into {TableId} was rate limited (attempt {Attempt}); retrying in {Delay}.", insert.TableId, attempt, wait);
@@ -80,13 +80,13 @@ public sealed class QuickbaseRecordWriter(
             var maybeProcessed = transportFailure is not null || response!.StatusCode >= 500;
             if (!maybeProcessed)
             {
-                throw Failed(insert, response!.StatusCode, "refused", response.Body);
+                throw Failed(insert.TableId, "insert", response!.StatusCode, "refused", response.Body);
             }
 
             var status = response?.StatusCode;
             if (insert.DuplicateCheck is null)
             {
-                throw Failed(insert, status, "failed and has no duplicate check, so it isn't retried", response?.Body, transportFailure);
+                throw Failed(insert.TableId, "insert", status, "failed and has no duplicate check, so it isn't retried", response?.Body, transportFailure);
             }
 
             // The first attempt may have created the record before failing: look before writing again.
@@ -100,7 +100,7 @@ public sealed class QuickbaseRecordWriter(
 
             if (!canRetry)
             {
-                throw Failed(insert, status, $"failed after {attempt} attempt(s)", response?.Body, transportFailure);
+                throw Failed(insert.TableId, "insert", status, $"failed after {attempt} attempt(s)", response?.Body, transportFailure);
             }
 
             var delay = Backoff(attempt, settings);
@@ -111,6 +111,102 @@ public sealed class QuickbaseRecordWriter(
         }
     }
 
+    public async Task<QuickbaseUpdateResult> UpdateAsync(QuickbaseUpdate update, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        ArgumentException.ThrowIfNullOrWhiteSpace(update.TableId);
+        if (update.Rows.Count == 0)
+        {
+            throw new ArgumentException("An update needs at least one row.", nameof(update));
+        }
+
+        if (update.Rows.Any(row => !row.TryGetValue(RecordIdField, out var id) || id is null))
+        {
+            throw new ArgumentException("Every update row needs its Record ID# (field 3).", nameof(update));
+        }
+
+        if (!userContext.IsAuthenticated || !await userContext.IsActiveUserAsync(cancellationToken))
+        {
+            throw new UnauthorizedAccessException("Quickbase writes require an authenticated, active user.");
+        }
+
+        var settings = options.Value;
+        for (var attempt = 1; ; attempt++)
+        {
+            QuickbaseWriteResponse? response = null;
+            QuickbaseApiException? transportFailure = null;
+            try
+            {
+                response = await client.InsertRecordsAsync(update.TableId, update.Rows, [RecordIdField], cancellationToken, mergeFieldId: RecordIdField);
+            }
+            catch (QuickbaseApiException ex)
+            {
+                transportFailure = ex;
+            }
+
+            if (response is { IsSuccess: true })
+            {
+                return Updated(update, response);
+            }
+
+            var canRetry = attempt < settings.MaxAttempts;
+            var status = response?.StatusCode;
+
+            // A 4xx other than 429 is a refusal (bad value, missing record, token): retrying won't help.
+            if (response is { StatusCode: < 500 and not 429 })
+            {
+                throw Failed(update.TableId, "update", status, "refused", response.Body);
+            }
+
+            // 429 wasn't processed; a 5xx or timeout may have been, but writing the same values again is harmless.
+            var wait = response is { StatusCode: 429, RetryAfter: { } retryAfter } ? retryAfter : Backoff(attempt, settings);
+            if (!canRetry || wait > settings.MaxRetryAfter)
+            {
+                throw Failed(update.TableId, "update", status, $"failed after {attempt} attempt(s)", response?.Body, transportFailure);
+            }
+
+            logger.LogWarning(
+                transportFailure, "Quickbase update of {TableId} failed (status {StatusCode}, attempt {Attempt}); retrying in {Delay}.",
+                update.TableId, status, attempt, wait);
+            await Task.Delay(wait, cancellationToken);
+        }
+    }
+
+    private const int RecordIdField = 3;
+
+    /// <summary>A 2xx update: every row updated or unchanged, nothing created, no line errors.</summary>
+    private QuickbaseUpdateResult Updated(QuickbaseUpdate update, QuickbaseWriteResponse response)
+    {
+        using var document = JsonDocument.Parse(response.Body);
+        var metadata = document.RootElement.TryGetProperty("metadata", out var m) ? m : default;
+
+        var lineErrors = LineErrors(metadata);
+        var created = RecordIds(metadata, "createdRecordIds");
+        var updated = RecordIds(metadata, "updatedRecordIds");
+        var unchanged = RecordIds(metadata, "unchangedRecordIds");
+
+        if (lineErrors.Count > 0 || created.Count > 0 || updated.Count + unchanged.Count < update.Rows.Count)
+        {
+            throw Failed(
+                update.TableId,
+                "update",
+                response.StatusCode,
+                $"reported {lineErrors.Count} line error(s), created {created.Count} and updated {updated.Count + unchanged.Count} of {update.Rows.Count} record(s)",
+                string.Join(" | ", lineErrors),
+                lineErrors: lineErrors);
+        }
+
+        logger.LogInformation(
+            "Quickbase update of {TableId} changed record(s) {UpdatedRecordIds}; unchanged {UnchangedRecordIds}.", update.TableId, updated, unchanged);
+        return new QuickbaseUpdateResult(updated, unchanged);
+    }
+
+    private static IReadOnlyList<int> RecordIds(JsonElement metadata, string name) =>
+        metadata.ValueKind == JsonValueKind.Object
+        && metadata.TryGetProperty(name, out var ids) && ids.ValueKind == JsonValueKind.Array
+            ? [.. ids.EnumerateArray().Where(id => id.TryGetInt32(out _)).Select(id => id.GetInt32())]
+            : [];
+
     private QuickbaseInsertResult Succeeded(QuickbaseInsert insert, QuickbaseWriteResponse response)
     {
         using var document = JsonDocument.Parse(response.Body);
@@ -118,15 +214,13 @@ public sealed class QuickbaseRecordWriter(
         var metadata = root.TryGetProperty("metadata", out var m) ? m : default;
 
         var lineErrors = LineErrors(metadata);
-        IReadOnlyList<int> created = metadata.ValueKind == JsonValueKind.Object
-            && metadata.TryGetProperty("createdRecordIds", out var ids) && ids.ValueKind == JsonValueKind.Array
-                ? [.. ids.EnumerateArray().Where(id => id.TryGetInt32(out _)).Select(id => id.GetInt32())]
-                : [];
+        var created = RecordIds(metadata, "createdRecordIds");
 
         if (lineErrors.Count > 0 || created.Count < insert.Rows.Count)
         {
             throw Failed(
-                insert,
+                insert.TableId,
+                "insert",
                 response.StatusCode,
                 $"reported {lineErrors.Count} line error(s) and created {created.Count} of {insert.Rows.Count} record(s)",
                 string.Join(" | ", lineErrors),
@@ -150,7 +244,7 @@ public sealed class QuickbaseRecordWriter(
             // A stale-if-error answer is from before this insert: it can't tell whether the first attempt landed.
             if (result.Source == QuickbaseResultSource.StaleCache)
             {
-                throw Failed(insert, null, "failed, and the duplicate check got only a cached answer", null);
+                throw Failed(insert.TableId, "insert", null, "failed, and the duplicate check got only a cached answer", null);
             }
 
             using var document = JsonDocument.Parse(result.ResponseJson);
@@ -166,7 +260,7 @@ public sealed class QuickbaseRecordWriter(
         catch (QuickbaseApiException ex)
         {
             // Can't tell whether the first attempt landed: don't risk a second record.
-            throw Failed(insert, ex.StatusCode, "failed, and the duplicate check couldn't run", null, ex);
+            throw Failed(insert.TableId, "insert", ex.StatusCode, "failed, and the duplicate check couldn't run", null, ex);
         }
     }
 
@@ -203,7 +297,8 @@ public sealed class QuickbaseRecordWriter(
     }
 
     private QuickbaseWriteException Failed(
-        QuickbaseInsert insert,
+        string tableId,
+        string operation,
         int? statusCode,
         string what,
         string? body,
@@ -213,7 +308,7 @@ public sealed class QuickbaseRecordWriter(
         // Quickbase error bodies hold a message and a description, never the token.
         var detail = body is null ? "" : $": {(body.Length <= 500 ? body : string.Concat(body.AsSpan(0, 500), "…"))}";
         var exception = new QuickbaseWriteException(
-            $"Quickbase insert into table '{insert.TableId}' {what} (status {statusCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}){detail}",
+            $"Quickbase {operation} of table '{tableId}' {what} (status {statusCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}){detail}",
             statusCode,
             lineErrors,
             inner);
@@ -221,8 +316,9 @@ public sealed class QuickbaseRecordWriter(
         logger.Log(
             statusCode is 401 or 403 or 400 ? LogLevel.Error : LogLevel.Warning,
             exception,
-            "Quickbase insert into {TableId} failed with status {StatusCode}.",
-            insert.TableId,
+            "Quickbase {Operation} of {TableId} failed with status {StatusCode}.",
+            operation,
+            tableId,
             statusCode);
         return exception;
     }

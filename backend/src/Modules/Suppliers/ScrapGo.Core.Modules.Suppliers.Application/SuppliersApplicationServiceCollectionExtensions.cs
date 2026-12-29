@@ -11,6 +11,7 @@ public static class SuppliersApplicationServiceCollectionExtensions
     {
         services
             .AddScoped<SupplierService>()
+            .AddScoped<SupplierWriteService>()
             .AddScoped<DealService>()
             .AddScoped<ReportTriggerService>()
             .AddScoped<DealSubmissionService>();

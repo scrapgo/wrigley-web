@@ -71,6 +71,222 @@ export interface SupplierDetail {
     deliveredBefore90Days: number | null
     /** Quickbase field 321, a checkbox: `'Exempt'` (unchecked) or `'NotExempt'` (checked). */
     deadFreight: DeadFreightValue | null
+    // The rest of the Suppliers table, grouped (see SupplierContracts.cs for field ids).
+    profile: SupplierProfile
+    address: SupplierAddress
+    lead: SupplierLead
+    mainContact: SupplierMainContact
+    relatedContact: SupplierRelatedContact
+    activity: SupplierActivitySummary
+    deals: SupplierDealSummary
+    distances: SupplierDistanceSummary
+    shipping: SupplierShippingSummary
+    settlement: SupplierSettlement
+    targetPricing: SupplierTargetPricing
+    /** The same as the `…/call-prospect-status` endpoint's. */
+    callProspectStatus: SupplierCallProspectStatus
+    /** The same as the `…/yard-capabilities` endpoint's. */
+    yardCapabilities: SupplierYardCapabilities
+    /** The same as the `…/target-pricing-progress-rail` endpoint's. */
+    targetPricingProgressRail: SupplierTargetPricingProgressRail
+}
+
+/** Company details, identifiers and record housekeeping. Dates are ISO 8601 (UTC). */
+export interface SupplierProfile {
+    companyType: string | null
+    alternativeName: string | null
+    phone: string | null
+    companyPhone: string | null
+    alternatePhone: string | null
+    localPhone: string | null
+    website: string | null
+    street2: string | null
+    provinceOfCanada: string | null
+    salesRegion: string | null
+    latitude: number | null
+    longitude: number | null
+    dotNumber: string | null
+    federalTaxId: string | null
+    headquarters: boolean | null
+    relatedSupplierParent: number | null
+    supplierParentName: string | null
+    currentCustomer: boolean | null
+    houseAccount: string | null
+    goodSupplier: boolean | null
+    accountNameMisspelled: boolean | null
+    outOfBusiness: boolean | null
+    removedFromAllReports: boolean | null
+    relatedSupplierOffice: string | null
+    rentsMobileCrusher: boolean | null
+    needsMobileCrusher: boolean | null
+    shredderProvidesMobileCrushing: boolean | null
+    bubbleId: string | null
+    cietradeId: number | null
+    oldRecordId: number | null
+    keyword: string | null
+    lkqCompanyNumberFormula: string | null
+    lkqCompanyNo: string | null
+    lkqPlantManagerEmail: string | null
+    isPyp: boolean | null
+    pypNamingConvention: string | null
+    dateCreated: string | null
+    dateModified: string | null
+    recordOwner: SupplierUser | null
+    lastModifiedBy: SupplierUser | null
+}
+
+/** The "New QB Address Field" (294), part by part. */
+export interface SupplierAddress {
+    street1: string | null
+    street2: string | null
+    city: string | null
+    region: string | null
+    postalCode: string | null
+    country: string | null
+}
+
+/** Lead and call workflow. Dropdowns are exact Quickbase text; dates are `YYYY-MM-DD`, date/times ISO 8601. */
+export interface SupplierLead {
+    leadSource: string | null
+    stage: string | null
+    /** Field 191: Shipping, dormant, Scrap Hauls, New Prospect, Viable, Sam, Consumer, Delete, Out or undefined. */
+    stageFormula: string | null
+    leadOwner: SupplierUser | null
+    dateAssigned: string | null
+    leadDescription: string | null
+    latestLeadStatus: string | null
+    okToAssign: boolean | null
+    action: string | null
+    infoQuality: string | null
+    callStatus: string | null
+    callDate: string | null
+    followUpDate: string | null
+    dayOfWeekToBeCalled: string | null
+    callBackTomorrow: boolean | null
+    lastCallStage: string | null
+    relatedSupplierStatus: number | null
+    supplierStatus: string | null
+    supplierStatusDescription: string | null
+    lastDateAccountReassigned: string | null
+    lastDateReassigned: string | null
+    firstDateContacted: string | null
+    listOfAssigned: string[]
+    listOfAssignedAms: string[]
+}
+
+/** Summaries of the supplier's contacts (main contact = Main? checked). */
+export interface SupplierMainContact {
+    firstNames: string[]
+    lastNames: string[]
+    emails: string[]
+    phones: string[]
+    mainContactMissing: boolean | null
+    numberOfMainContacts: number | null
+    mainContactsMissingEmail: number | null
+    numberOfContacts: number | null
+    contactsWithEmail: number | null
+}
+
+/** The Related Contact (field 82) and its lookups. */
+export interface SupplierRelatedContact {
+    recordId: number | null
+    fullName: string | null
+    firstName: string | null
+    lastName: string | null
+    email: string | null
+    phone: string | null
+    contactType: string | null
+    minimumRecordId: number | null
+}
+
+/** Summaries of the supplier's activities (Call Notes table). */
+export interface SupplierActivitySummary {
+    activityRecords: number | null
+    activitiesCurrentAm: number | null
+    activitiesWithDecisionMaker: number | null
+    activitiesWithNoContact: number | null
+    callOrEmailActivities: number | null
+    callActivities: number | null
+    emailActivities: number | null
+    callActivitiesWithEmptyNotes: number | null
+    callActivitiesWithNotes: number | null
+    viableActivities: number | null
+    activitiesAssignedToOtherAm: number | null
+    dealActivitiesWithoutDecisionMaker: number | null
+    dateOfMostRecentCall: string | null
+    mostRecentCallDate: string | null
+    mostRecentCallNote: string[]
+    lastDayOfWeekOfCall: string | null
+    maximumDateCreated: string | null
+    maximumDateModified: string | null
+    latestSupplierStage: string[]
+    latestDealActivityStatus: string[]
+    latestDealStatus: string | null
+}
+
+/** Summaries of the supplier's deals and quotes. */
+export interface SupplierDealSummary {
+    numberOfDeals: number | null
+    numberOfQuotes: number | null
+    latestDealRecordId: number | null
+    maximumDateModified: string | null
+    dealsAssignedToOther: number | null
+    dealAssignees: string[]
+}
+
+/** Summaries of the supplier's consumer distances. */
+export interface SupplierDistanceSummary {
+    consumersWithin500Miles: number | null
+    consumerMilesUnder500: number | null
+    totalDistanceMiles: number | null
+    totalDistanceMilesUnder500: number | null
+    zeroDistances: number | null
+    sameStateZeroDistances: number | null
+    relevantConsumerDistanceRecords: number | null
+    distanceRecords: number | null
+    missingDistances: number | null
+}
+
+/** ITS Dispatch, SSP and in-stock item summaries. */
+export interface SupplierShippingSummary {
+    firstDeliveryDate: string | null
+    dispatchRecords: number | null
+    dispatchRecordsWithCityMismatch: number | null
+    shipperCities: string[]
+    dailySspRecords: number | null
+    /** Field 388: true when a purchase order may be requested. */
+    canCreatePurchaseOrder: boolean | null
+    inStockItemCount: number | null
+    inStockItemsWithTruckType: number | null
+    inStockMaterialTypes: string[]
+}
+
+/** Settlement statement inputs and totals (Cietrade expenses). */
+export interface SupplierSettlement {
+    terms: string | null
+    startDate: string | null
+    endDate: string | null
+    paymentDate: string | null
+    minimumWeightLbs: number | null
+    totalAmount: number | null
+    totalAmountByPaymentDate: number | null
+    chargebackExpensesEffective: number | null
+    chargebackExpensesPayment: number | null
+    deadFreightExpensesEffective: number | null
+    deadFreightExpensesPayment: number | null
+    adjustmentExpensesEffective: number | null
+    adjustmentExpensesPayment: number | null
+    advanceExpensesEffective: number | null
+    advanceExpensesPayment: number | null
+}
+
+/** The Consumer Price Sheet row the target pricing uses. */
+export interface SupplierTargetPricing {
+    relatedTargetPrice: number | null
+    consumerAccount: string | null
+    relatedMaterial: number | null
+    targetCostOfFreight: number | null
+    targetOfferMargin: number | null
 }
 
 /** Where the data came from: `Cache`, `Quickbase` (fetched just now) or `StaleCache`. */
@@ -187,6 +403,16 @@ export interface SupplierTargetPricingProgressRail {
     targetPoNumber: string | null
     /** Field 363 (currency). */
     priceChangeFromPrior: number | null
+    /** Field 8: the supplier's name (the pricing modal's header). */
+    account: string | null
+    /** Field 343: the Consumer Price Sheet row the prices come from. */
+    relatedTargetPrice: number | null
+    /** Field 344 (lookup): the consumer the target price is for, e.g. "MetalX - Delta". */
+    targetConsumerAccount: string | null
+    /** Field 351 (formula): Target Freight Cost / Target FR/UOM, per UOM. */
+    targetCostOfFreight: number | null
+    /** Field 353 (formula): Target Break Even less Target Offer, per UOM. */
+    targetOfferMargin: number | null
 }
 
 export interface SupplierTargetPricingProgressRailResponse {
@@ -941,5 +1167,95 @@ export function listSupplierDeals(
     const query = searchParams.toString()
     return apiClient.fetchWithAuth<SupplierDealListResponse>(
         `/api/suppliers/${recordId}/deals${query ? `?${query}` : ''}`
+    )
+}
+
+// ── Supplier writes (POST /api/suppliers, PUT /api/suppliers/{id}, PUT …/target-pricing-progress-rail) ──
+// Needs suppliers.edit_all (or suppliers.edit_own for a linked supplier on the PUTs), behind the supplier_edit feature.
+// Dropdowns take their exact Quickbase text; users are written by id. Read-only fields are ignored if sent.
+
+/** The writable Target Pricing — Progress Rail fields; null clears. */
+export interface SupplierTargetPricingProgressRailInput {
+    targetOffer?: number | null
+    /** NT, lbs, GT or CWT. */
+    targetUom?: string | null
+    trucksPerWeek?: number | null
+    /** More than 0. */
+    targetFreightPerUom?: number | null
+    targetFreightCost?: number | null
+}
+
+type Group = Record<string, string | number | boolean | SupplierUserRef | null>
+
+export interface SupplierUserRef {
+    id: string
+}
+
+/**
+ * Create/update body. Top-level fields are always replaced on update (account is required).
+ * A group left out (or null) is untouched; a group sent replaces every field it lists (null clears).
+ * Field names match SupplierDetail's groups.
+ */
+export interface SaveSupplierRequest {
+    account: string
+    streetAddress?: string | null
+    city?: string | null
+    /** Two-letter code ("OR" is accepted for Oregon). */
+    state?: string | null
+    /** "United States" or "Canada". */
+    country?: string | null
+    zipCode?: string | null
+    paymentTerms?: string | null
+    leadAssignedTo?: SupplierUserRef | null
+    /** "Exempt" or "Not Exempt". */
+    deadFreight?: string | null
+    profile?: Group | null
+    address?: Group | null
+    lead?: Group | null
+    relatedContact?: { recordId: number | null } | null
+    settlement?: Group | null
+    targetPricing?: { relatedTargetPrice: number | null } | null
+    callProspectStatus?: { lastCallResult?: string | null; supplierObjection?: string | null; callBackDate?: string | null } | null
+    yardCapabilities?: Record<string, boolean | null> | null
+    targetPricingProgressRail?: SupplierTargetPricingProgressRailInput | null
+}
+
+export interface SupplierSavedResponse {
+    recordId: number
+    /** Null when the saved record couldn't be re-read (the write still stands). */
+    supplier: SupplierDetail | null
+    freshness: DataFreshness | null
+}
+
+export interface SupplierTargetPricingProgressRailSavedResponse {
+    recordId: number
+    targetPricingProgressRail: SupplierTargetPricingProgressRail | null
+    freshness: DataFreshness | null
+}
+
+export function createSupplier(request: SaveSupplierRequest, idempotencyKey?: string): Promise<SupplierSavedResponse> {
+    const headers: Record<string, string> = {}
+    if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
+    return apiClient.fetchWithAuth<SupplierSavedResponse>('/api/suppliers', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(request),
+    })
+}
+
+export function updateSupplier(recordId: number, request: SaveSupplierRequest): Promise<SupplierSavedResponse> {
+    return apiClient.fetchWithAuth<SupplierSavedResponse>(`/api/suppliers/${recordId}`, {
+        method: 'PUT',
+        body: JSON.stringify(request),
+    })
+}
+
+export function updateSupplierTargetPricingProgressRail(
+    recordId: number,
+    request: SupplierTargetPricingProgressRailInput
+): Promise<SupplierTargetPricingProgressRailSavedResponse> {
+    return apiClient.fetchWithAuth<SupplierTargetPricingProgressRailSavedResponse>(
+        `/api/suppliers/${recordId}/target-pricing-progress-rail`,
+        { method: 'PUT', body: JSON.stringify(request) }
     )
 }

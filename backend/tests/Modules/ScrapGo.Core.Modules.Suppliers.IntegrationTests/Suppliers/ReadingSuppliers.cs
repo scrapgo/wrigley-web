@@ -19,7 +19,7 @@ public class ReadingSuppliers
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var query = fixture.Quickbase.Queries.Last();
             Assert.Equal("bqrcgnatz", query.TableId);
-            Assert.Equal([3, 8, 9, 10, 11, 64, 12, 355, 123, 320, 301, 74, 28, 133, 116, 346, 129, 214, 321], query.Select);
+            AssertSelectsEveryDetailField(query.Select);
             Assert.Equal("{3.EX.'17511'}", query.Where);
 
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -44,6 +44,61 @@ public class ReadingSuppliers
             Assert.Equal(2, supplier.GetProperty("deliveredBefore90Days").GetInt32());
             Assert.Equal("Not Exempt", supplier.GetProperty("deadFreight").GetString());
             Assert.Equal("Quickbase", body.GetProperty("freshness").GetProperty("source").GetString());
+        }
+
+        // The rest of the Suppliers table comes back grouped, next to the original fields.
+        [Fact]
+        public async Task Get_by_record_id_maps_the_grouped_fields()
+        {
+            var token = await fixture.SeedSupplierReaderAsync();
+            fixture.Quickbase.RespondWith(SupplierResponses.FirstClassAutoSalvage);
+
+            var response = await fixture.SendAsync(HttpMethod.Get, SuppliersSpecFixture.SuppliersPath("/17511"), token);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var supplier = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("supplier");
+
+            var profile = supplier.GetProperty("profile");
+            Assert.Equal("Auto Salvage", profile.GetProperty("companyType").GetString());
+            Assert.Equal(28.6934m, profile.GetProperty("latitude").GetDecimal());
+            Assert.False(profile.GetProperty("headquarters").GetBoolean());
+            Assert.False(profile.GetProperty("isPyp").GetBoolean());
+            Assert.Equal(DateTimeOffset.Parse("2024-03-04T15:20:00Z"), profile.GetProperty("dateCreated").GetDateTimeOffset());
+            Assert.Equal("dale@scrapgo.com", profile.GetProperty("recordOwner").GetProperty("email").GetString());
+            Assert.Equal(JsonValueKind.Null, profile.GetProperty("website").ValueKind);
+
+            var address = supplier.GetProperty("address");
+            Assert.Equal("2350 Vulcan Rd", address.GetProperty("street1").GetString());
+            Assert.Equal("FL", address.GetProperty("region").GetString());
+
+            var lead = supplier.GetProperty("lead");
+            Assert.Equal("Contacted", lead.GetProperty("stage").GetString());
+            Assert.Equal("Shipping", lead.GetProperty("stageFormula").GetString());
+            Assert.Equal("2026-11-02", lead.GetProperty("followUpDate").GetString());
+            Assert.Empty(lead.GetProperty("listOfAssigned").EnumerateArray());
+
+            Assert.Equal("pipoe720@hotmail.com", Assert.Single(supplier.GetProperty("mainContact").GetProperty("emails").EnumerateArray()).GetString());
+            Assert.Equal(
+                DateTimeOffset.Parse("2026-10-06T18:30:00Z"),
+                supplier.GetProperty("activity").GetProperty("dateOfMostRecentCall").GetDateTimeOffset());
+            Assert.Equal(3, supplier.GetProperty("deals").GetProperty("numberOfDeals").GetInt32());
+
+            var distances = supplier.GetProperty("distances");
+            Assert.Equal(41, distances.GetProperty("consumersWithin500Miles").GetInt32());
+            Assert.Equal(18234.56m, distances.GetProperty("totalDistanceMiles").GetDecimal());
+
+            var shipping = supplier.GetProperty("shipping");
+            Assert.Equal("2025-01-15", shipping.GetProperty("firstDeliveryDate").GetString());
+            Assert.True(shipping.GetProperty("canCreatePurchaseOrder").GetBoolean());
+            Assert.Equal(["Shred", "Cast"], shipping.GetProperty("inStockMaterialTypes").EnumerateArray().Select(t => t.GetString()));
+
+            Assert.Equal(10450.25m, supplier.GetProperty("settlement").GetProperty("totalAmount").GetDecimal());
+            Assert.Equal(12.5m, supplier.GetProperty("targetPricing").GetProperty("targetOfferMargin").GetDecimal());
+
+            // The sub-endpoints' views are nested too, so the detail carries the whole record.
+            Assert.Equal("Connected", supplier.GetProperty("callProspectStatus").GetProperty("lastCallResult").GetString());
+            Assert.True(supplier.GetProperty("yardCapabilities").GetProperty("crusherOnSite").GetBoolean());
+            Assert.Equal(180m, supplier.GetProperty("targetPricingProgressRail").GetProperty("targetOffer").GetDecimal());
         }
 
         // Quickbase text that isn't one of the dropdown's values comes back empty.
@@ -96,7 +151,7 @@ public class ReadingSuppliers
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var query = fixture.Quickbase.Queries.Last();
             Assert.Equal("bqrcgnatz", query.TableId);
-            Assert.Equal([3, 8, 9, 10, 11, 64, 12, 355, 123, 320, 301, 74, 28, 133, 116, 346, 129, 214, 321], query.Select);
+            AssertSelectsEveryDetailField(query.Select);
             Assert.Equal("{8.XEX.''}", query.Where);
             var sort = Assert.Single(query.SortBy!);
             Assert.Equal(8, sort.FieldId);
@@ -177,6 +232,27 @@ public class ReadingSuppliers
         }
     }
 
+    /// <summary>
+    /// The detail and list queries: the original fields first, in their order, then the
+    /// rest of the table, each field once, and none of the fields left out on purpose.
+    /// </summary>
+    private static void AssertSelectsEveryDetailField(IReadOnlyList<int>? select)
+    {
+        Assert.NotNull(select);
+        Assert.Equal([3, 8, 9, 10, 11, 64, 12, 355, 123, 320, 301, 74, 28, 133, 116, 346, 129, 214, 321], select.Take(19));
+        Assert.Equal(select.Count, select.Distinct().Count());
+
+        // A sample of each group, and the sub-endpoints' fields.
+        Assert.Superset(
+            new HashSet<int> { 1, 2, 4, 5, 15, 63, 295, 300, 84, 191, 122, 82, 284, 212, 91, 101, 313, 388, 372, 379, 343, 353,
+                193, 236, 65, 359, 352, 363 },
+            select.ToHashSet());
+
+        // Report links, button/URL formulas (154 embeds an app token), HTML formulas,
+        // email templates, files, GetRecords duplicate checks and Today/User formulas.
+        Assert.Empty(select.Intersect([6, 89, 90, 154, 130, 149, 150, 270, 233, 153, 119, 268, 305, 312, 319, 405, 92, 103, 142]));
+    }
+
     public class Given_a_caller_without_supplier_access(SuppliersSpecFixture fixture) : IClassFixture<SuppliersSpecFixture>
     {
         // Denied before Quickbase is touched.
@@ -211,6 +287,8 @@ public class ReadingSuppliers
             Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.SuppliersViewAll, SupplierPermissions.ViewAll);
             Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.SuppliersViewOwn, SupplierPermissions.ViewOwn);
             Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.DealsSubmit, SupplierPermissions.SubmitDeal);
+            Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.SuppliersEditAll, SupplierPermissions.EditAll);
+            Assert.Equal(ScrapGo.Core.Modules.Identity.Domain.Authorization.Permissions.SuppliersEditOwn, SupplierPermissions.EditOwn);
         }
     }
 }

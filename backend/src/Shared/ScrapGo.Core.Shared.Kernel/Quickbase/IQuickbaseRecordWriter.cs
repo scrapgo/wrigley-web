@@ -26,7 +26,27 @@ public interface IQuickbaseRecordWriter
     /// or kept failing.
     /// </exception>
     Task<QuickbaseInsertResult> InsertAsync(QuickbaseInsert insert, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Updates existing records (<c>POST /v1/records</c> merged on Record ID#, field 3).
+    /// Writing the same values twice gives the same record, so a 429, 5xx or timeout is
+    /// retried (up to the configured attempts). Nothing is ever created: a row whose
+    /// Record ID# doesn't exist fails the update.
+    /// </summary>
+    /// <exception cref="QuickbaseWriteException">
+    /// Quickbase refused the update (4xx), reported a line error, didn't update every
+    /// row, or kept failing.
+    /// </exception>
+    Task<QuickbaseUpdateResult> UpdateAsync(QuickbaseUpdate update, CancellationToken cancellationToken = default);
 }
+
+/// <param name="TableId">The table to update (<c>to</c>).</param>
+/// <param name="Rows">One dictionary per record: field id → value. Each must hold its Record ID# (field 3).</param>
+public sealed record QuickbaseUpdate(string TableId, IReadOnlyList<IReadOnlyDictionary<int, JsonNode?>> Rows);
+
+/// <param name="UpdatedRecordIds">Records whose values changed.</param>
+/// <param name="UnchangedRecordIds">Records that already held these values.</param>
+public sealed record QuickbaseUpdateResult(IReadOnlyList<int> UpdatedRecordIds, IReadOnlyList<int> UnchangedRecordIds);
 
 /// <param name="TableId">The table to insert into (<c>to</c>).</param>
 /// <param name="Rows">One dictionary per record: field id → value (a JSON value, or an array for multi-select fields).</param>

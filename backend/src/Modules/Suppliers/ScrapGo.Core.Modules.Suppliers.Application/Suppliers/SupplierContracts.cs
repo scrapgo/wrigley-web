@@ -3,9 +3,26 @@ namespace ScrapGo.Core.Modules.Suppliers.Application.Suppliers;
 /// <summary>A Quickbase user, e.g. who a lead is assigned to.</summary>
 public sealed record SupplierUserDto(string? Id, string? Email, string? Name);
 
-/// <summary>One supplier's details from the Quickbase Suppliers table. Null means empty in Quickbase.</summary>
+/// <summary>
+/// One supplier's details from the Quickbase Suppliers table. Null means empty in Quickbase.
+/// The top-level fields are the portal's original ones; the rest of the table is grouped.
+/// </summary>
 /// <param name="PaymentTerms">Quickbase field 320, one of <see cref="Suppliers.PaymentTerms"/>; null when empty or not a known value.</param>
 /// <param name="DeadFreight">Quickbase field 321 (checkbox): checked is <see cref="Suppliers.DeadFreight.NotExempt"/>, unchecked <see cref="Suppliers.DeadFreight.Exempt"/>; null only if Quickbase sent no value.</param>
+/// <param name="Profile">Company, identifiers and record housekeeping.</param>
+/// <param name="Address">The "New QB Address Field" (294), part by part.</param>
+/// <param name="Lead">Lead and call workflow.</param>
+/// <param name="MainContact">Summaries of the supplier's contacts.</param>
+/// <param name="RelatedContact">The Related Contact (82) and its lookups.</param>
+/// <param name="Activity">Summaries of the supplier's activities (Call Notes).</param>
+/// <param name="Deals">Summaries of the supplier's deals and quotes.</param>
+/// <param name="Distances">Summaries of the supplier's consumer distances.</param>
+/// <param name="Shipping">ITS Dispatch, SSP and in-stock item summaries.</param>
+/// <param name="Settlement">Settlement statement inputs and totals.</param>
+/// <param name="TargetPricing">The target price the Progress Rail pricing is based on.</param>
+/// <param name="CallProspectStatus">The same as <c>…/call-prospect-status</c>.</param>
+/// <param name="YardCapabilities">The same as <c>…/yard-capabilities</c>.</param>
+/// <param name="TargetPricingProgressRail">The same as <c>…/target-pricing-progress-rail</c>.</param>
 public sealed record SupplierDto(
     int RecordId,
     string? Account,
@@ -25,7 +42,356 @@ public sealed record SupplierDto(
     decimal? TargetConsumerPrice,
     int? DeliveredLast90Days,
     int? DeliveredBefore90Days,
-    DeadFreight? DeadFreight);
+    DeadFreight? DeadFreight,
+    SupplierProfileDto Profile,
+    SupplierAddressDto Address,
+    SupplierLeadDto Lead,
+    SupplierMainContactDto MainContact,
+    SupplierRelatedContactDto RelatedContact,
+    SupplierActivitySummaryDto Activity,
+    SupplierDealSummaryDto Deals,
+    SupplierDistanceSummaryDto Distances,
+    SupplierShippingSummaryDto Shipping,
+    SupplierSettlementDto Settlement,
+    SupplierTargetPricingDto TargetPricing,
+    SupplierCallProspectStatusDto CallProspectStatus,
+    SupplierYardCapabilitiesDto YardCapabilities,
+    SupplierTargetPricingProgressRailDto TargetPricingProgressRail);
+
+/// <summary>A supplier's company details, identifiers and record housekeeping. Null means empty in Quickbase.</summary>
+/// <param name="CompanyType">Field 63 (text).</param>
+/// <param name="AlternativeName">Field 173 (text).</param>
+/// <param name="Phone">Field 15 (phone).</param>
+/// <param name="CompanyPhone">Field 62, "Company - Phone" (text).</param>
+/// <param name="AlternatePhone">Field 172 (phone).</param>
+/// <param name="LocalPhone">Field 328 (phone).</param>
+/// <param name="Website">Field 87 (text).</param>
+/// <param name="Street2">Field 86 (text).</param>
+/// <param name="ProvinceOfCanada">Field 292 (dropdown, exact text).</param>
+/// <param name="SalesRegion">Field 83 (dropdown, exact text; Quickbase's choices include stray phone numbers).</param>
+/// <param name="Latitude">Field 18 (numeric).</param>
+/// <param name="Longitude">Field 19 (numeric).</param>
+/// <param name="DotNumber">Field 70, "DOT #" (text).</param>
+/// <param name="FederalTaxId">Field 71, "Federal Tax ID #" (text).</param>
+/// <param name="Headquarters">Field 224, "Headquarters?" (checkbox).</param>
+/// <param name="RelatedSupplierParent">Field 222: the Supplier Parent's Record ID#.</param>
+/// <param name="SupplierParentName">Field 223, "Supplier Parent - Name" (lookup).</param>
+/// <param name="CurrentCustomer">Field 66 (checkbox).</param>
+/// <param name="HouseAccount">Field 33 (dropdown, "Yes" or "No").</param>
+/// <param name="GoodSupplier">Field 128, "Good Supplier (Others are duplicates)" (checkbox).</param>
+/// <param name="AccountNameMisspelled">Field 206 (checkbox).</param>
+/// <param name="OutOfBusiness">Field 215, "Out of Business CB" (checkbox).</param>
+/// <param name="RemovedFromAllReports">Field 148, "Remove from all Reports CB" (checkbox).</param>
+/// <param name="RelatedSupplierOffice">Field 157, "Related Supplier (office)" (numeric, as text).</param>
+/// <param name="RentsMobileCrusher">Field 302 (checkbox).</param>
+/// <param name="NeedsMobileCrusher">Field 303 (checkbox).</param>
+/// <param name="ShredderProvidesMobileCrushing">Field 304 (checkbox).</param>
+/// <param name="BubbleId">Field 164 (text, unique).</param>
+/// <param name="CietradeId">Field 169 (numeric).</param>
+/// <param name="OldRecordId">Field 80 (numeric).</param>
+/// <param name="Keyword">Field 218 (text).</param>
+/// <param name="LkqCompanyNumberFormula">Field 323, "LKQ Co # (formula)": the account's last 4 characters for LKQ/PYP yards.</param>
+/// <param name="LkqCompanyNo">Field 327 (text).</param>
+/// <param name="LkqPlantManagerEmail">Field 324 (email).</param>
+/// <param name="IsPyp">Field 325, "PYP?" (a "Yes"/"No" formula, as a bool).</param>
+/// <param name="PypNamingConvention">Field 326 (formula text).</param>
+/// <param name="DateCreated">Field 1, Quickbase's built-in Date Created (UTC).</param>
+/// <param name="DateModified">Field 2, Quickbase's built-in Date Modified (UTC).</param>
+/// <param name="RecordOwner">Field 4 (user).</param>
+/// <param name="LastModifiedBy">Field 5 (user).</param>
+public sealed record SupplierProfileDto(
+    string? CompanyType,
+    string? AlternativeName,
+    string? Phone,
+    string? CompanyPhone,
+    string? AlternatePhone,
+    string? LocalPhone,
+    string? Website,
+    string? Street2,
+    string? ProvinceOfCanada,
+    string? SalesRegion,
+    decimal? Latitude,
+    decimal? Longitude,
+    string? DotNumber,
+    string? FederalTaxId,
+    bool? Headquarters,
+    int? RelatedSupplierParent,
+    string? SupplierParentName,
+    bool? CurrentCustomer,
+    string? HouseAccount,
+    bool? GoodSupplier,
+    bool? AccountNameMisspelled,
+    bool? OutOfBusiness,
+    bool? RemovedFromAllReports,
+    string? RelatedSupplierOffice,
+    bool? RentsMobileCrusher,
+    bool? NeedsMobileCrusher,
+    bool? ShredderProvidesMobileCrushing,
+    string? BubbleId,
+    int? CietradeId,
+    int? OldRecordId,
+    string? Keyword,
+    string? LkqCompanyNumberFormula,
+    string? LkqCompanyNo,
+    string? LkqPlantManagerEmail,
+    bool? IsPyp,
+    string? PypNamingConvention,
+    DateTimeOffset? DateCreated,
+    DateTimeOffset? DateModified,
+    SupplierUserDto? RecordOwner,
+    SupplierUserDto? LastModifiedBy);
+
+/// <summary>The supplier's "New QB Address Field" (294). Null means empty in Quickbase.</summary>
+/// <param name="Street1">Field 295.</param>
+/// <param name="Street2">Field 296.</param>
+/// <param name="City">Field 297.</param>
+/// <param name="Region">Field 298, "State/Region" (dropdown, exact text).</param>
+/// <param name="PostalCode">Field 299.</param>
+/// <param name="Country">Field 300 (defaults to "United States" in Quickbase).</param>
+public sealed record SupplierAddressDto(
+    string? Street1, string? Street2, string? City, string? Region, string? PostalCode, string? Country);
+
+/// <summary>A supplier's lead and call workflow fields. Dropdowns are exact Quickbase text; null means empty.</summary>
+/// <param name="LeadSource">Field 77 (text).</param>
+/// <param name="Stage">Field 84 (dropdown, e.g. "New Lead").</param>
+/// <param name="StageFormula">Field 191, "Stage (Formula)": Shipping, dormant, Scrap Hauls, New Prospect, Viable, Sam, Consumer, Delete, Out or undefined.</param>
+/// <param name="LeadOwner">Field 76 (user).</param>
+/// <param name="DateAssigned">Field 67 (date/time).</param>
+/// <param name="LeadDescription">Field 75 (append-only multi-line text).</param>
+/// <param name="LatestLeadStatus">Field 73 (dropdown: Hot, Warm, Cold).</param>
+/// <param name="OkToAssign">Field 79 (checkbox).</param>
+/// <param name="Action">Field 180 (dropdown).</param>
+/// <param name="InfoQuality">Field 179 (dropdown).</param>
+/// <param name="CallStatus">Field 140 (dropdown).</param>
+/// <param name="CallDate">Field 61 (date).</param>
+/// <param name="FollowUpDate">Field 141 (date).</param>
+/// <param name="DayOfWeekToBeCalled">Field 272 (date).</param>
+/// <param name="CallBackTomorrow">Field 286 (checkbox).</param>
+/// <param name="LastCallStage">Field 285 (text).</param>
+/// <param name="RelatedSupplierStatus">Field 137: the Supplier Status option's Record ID#.</param>
+/// <param name="SupplierStatus">Field 138, "Supplier Status - Status" (lookup).</param>
+/// <param name="SupplierStatusDescription">Field 139 (lookup).</param>
+/// <param name="LastDateAccountReassigned">Field 152 (summary date/time of the latest Reassignment activity).</param>
+/// <param name="LastDateReassigned">Field 314 (summary date).</param>
+/// <param name="FirstDateContacted">Field 316 (summary date).</param>
+/// <param name="ListOfAssigned">Field 317 (combined text of the activities' assignees).</param>
+/// <param name="ListOfAssignedAms">Field 145, "List of Assigned to AM's" (combined text).</param>
+public sealed record SupplierLeadDto(
+    string? LeadSource,
+    string? Stage,
+    string? StageFormula,
+    SupplierUserDto? LeadOwner,
+    DateTimeOffset? DateAssigned,
+    string? LeadDescription,
+    string? LatestLeadStatus,
+    bool? OkToAssign,
+    string? Action,
+    string? InfoQuality,
+    string? CallStatus,
+    DateOnly? CallDate,
+    DateOnly? FollowUpDate,
+    DateOnly? DayOfWeekToBeCalled,
+    bool? CallBackTomorrow,
+    string? LastCallStage,
+    int? RelatedSupplierStatus,
+    string? SupplierStatus,
+    string? SupplierStatusDescription,
+    DateTimeOffset? LastDateAccountReassigned,
+    DateOnly? LastDateReassigned,
+    DateOnly? FirstDateContacted,
+    IReadOnlyList<string> ListOfAssigned,
+    IReadOnlyList<string> ListOfAssignedAms);
+
+/// <summary>Summaries of the supplier's contacts (Contacts table, main contact is Main? checked).</summary>
+/// <param name="FirstNames">Field 360 (combined text of the main contacts).</param>
+/// <param name="LastNames">Field 398 (combined text).</param>
+/// <param name="Emails">Field 122 (combined text).</param>
+/// <param name="Phones">Field 354 (combined text).</param>
+/// <param name="MainContactMissing">Field 393 (a "Yes"/"No" formula, as a bool).</param>
+/// <param name="NumberOfMainContacts">Field 410.</param>
+/// <param name="MainContactsMissingEmail">Field 403.</param>
+/// <param name="NumberOfContacts">Field 95.</param>
+/// <param name="ContactsWithEmail">Field 126.</param>
+public sealed record SupplierMainContactDto(
+    IReadOnlyList<string> FirstNames,
+    IReadOnlyList<string> LastNames,
+    IReadOnlyList<string> Emails,
+    IReadOnlyList<string> Phones,
+    bool? MainContactMissing,
+    int? NumberOfMainContacts,
+    int? MainContactsMissingEmail,
+    int? NumberOfContacts,
+    int? ContactsWithEmail);
+
+/// <summary>The supplier's Related Contact (field 82) and its lookups. Null means empty in Quickbase.</summary>
+/// <param name="RecordId">Field 82: the contact's Record ID#.</param>
+/// <param name="FullName">Field 135.</param>
+/// <param name="FirstName">Field 165.</param>
+/// <param name="LastName">Field 166.</param>
+/// <param name="Email">Field 167.</param>
+/// <param name="Phone">Field 176.</param>
+/// <param name="ContactType">Field 178.</param>
+/// <param name="MinimumRecordId">Field 209, "Contact - Minimum Record ID#".</param>
+public sealed record SupplierRelatedContactDto(
+    int? RecordId,
+    string? FullName,
+    string? FirstName,
+    string? LastName,
+    string? Email,
+    string? Phone,
+    string? ContactType,
+    int? MinimumRecordId);
+
+/// <summary>Summaries of the supplier's activities (Call Notes table). Counts are 0 when there are none.</summary>
+/// <param name="ActivityRecords">Field 284.</param>
+/// <param name="ActivitiesCurrentAm">Field 99, calls and emails by the current AM.</param>
+/// <param name="ActivitiesWithDecisionMaker">Field 115.</param>
+/// <param name="ActivitiesWithNoContact">Field 132.</param>
+/// <param name="CallOrEmailActivities">Field 151 (with notes).</param>
+/// <param name="CallActivities">Field 235.</param>
+/// <param name="EmailActivities">Field 254.</param>
+/// <param name="CallActivitiesWithEmptyNotes">Field 210.</param>
+/// <param name="CallActivitiesWithNotes">Field 211.</param>
+/// <param name="ViableActivities">Field 282.</param>
+/// <param name="ActivitiesAssignedToOtherAm">Field 146, where the current assignee didn't enter the note.</param>
+/// <param name="DealActivitiesWithoutDecisionMaker">Field 117.</param>
+/// <param name="DateOfMostRecentCall">Field 212, "Date of Most Recent Call (with Notes)" (date/time).</param>
+/// <param name="MostRecentCallDate">Field 273 (date).</param>
+/// <param name="MostRecentCallNote">Field 213 (combined text).</param>
+/// <param name="LastDayOfWeekOfCall">Field 274 (date).</param>
+/// <param name="MaximumDateCreated">Field 283, the newest non-reassignment activity (date/time).</param>
+/// <param name="MaximumDateModified">Field 201 (date).</param>
+/// <param name="LatestSupplierStage">Field 195 (combined text).</param>
+/// <param name="LatestDealActivityStatus">Field 109 (combined text).</param>
+/// <param name="LatestDealStatus">Field 110 (formula text, "No Activities for this Deal Yet" without any).</param>
+public sealed record SupplierActivitySummaryDto(
+    int? ActivityRecords,
+    int? ActivitiesCurrentAm,
+    int? ActivitiesWithDecisionMaker,
+    int? ActivitiesWithNoContact,
+    int? CallOrEmailActivities,
+    int? CallActivities,
+    int? EmailActivities,
+    int? CallActivitiesWithEmptyNotes,
+    int? CallActivitiesWithNotes,
+    int? ViableActivities,
+    int? ActivitiesAssignedToOtherAm,
+    int? DealActivitiesWithoutDecisionMaker,
+    DateTimeOffset? DateOfMostRecentCall,
+    DateOnly? MostRecentCallDate,
+    IReadOnlyList<string> MostRecentCallNote,
+    DateOnly? LastDayOfWeekOfCall,
+    DateTimeOffset? MaximumDateCreated,
+    DateOnly? MaximumDateModified,
+    IReadOnlyList<string> LatestSupplierStage,
+    IReadOnlyList<string> LatestDealActivityStatus,
+    string? LatestDealStatus);
+
+/// <summary>Summaries of the supplier's deals and quotes.</summary>
+/// <param name="NumberOfDeals">Field 91.</param>
+/// <param name="NumberOfQuotes">Field 29.</param>
+/// <param name="LatestDealRecordId">Field 105.</param>
+/// <param name="MaximumDateModified">Field 107 (date/time).</param>
+/// <param name="DealsAssignedToOther">Field 113, deals whose assignee isn't the supplier's.</param>
+/// <param name="DealAssignees">Field 114 (combined text).</param>
+public sealed record SupplierDealSummaryDto(
+    int? NumberOfDeals,
+    int? NumberOfQuotes,
+    int? LatestDealRecordId,
+    DateTimeOffset? MaximumDateModified,
+    int? DealsAssignedToOther,
+    IReadOnlyList<string> DealAssignees);
+
+/// <summary>Summaries of the supplier's consumer distances (Distances table).</summary>
+/// <param name="ConsumersWithin500Miles">Field 101 (non-zero distances).</param>
+/// <param name="ConsumerMilesUnder500">Field 144.</param>
+/// <param name="TotalDistanceMiles">Field 118.</param>
+/// <param name="TotalDistanceMilesUnder500">Field 143.</param>
+/// <param name="ZeroDistances">Field 257.</param>
+/// <param name="SameStateZeroDistances">Field 256.</param>
+/// <param name="RelevantConsumerDistanceRecords">Field 309.</param>
+/// <param name="DistanceRecords">Field 310.</param>
+/// <param name="MissingDistances">Field 258 (formula: 94 less the relevant non-zero distances).</param>
+public sealed record SupplierDistanceSummaryDto(
+    int? ConsumersWithin500Miles,
+    int? ConsumerMilesUnder500,
+    decimal? TotalDistanceMiles,
+    decimal? TotalDistanceMilesUnder500,
+    int? ZeroDistances,
+    int? SameStateZeroDistances,
+    int? RelevantConsumerDistanceRecords,
+    int? DistanceRecords,
+    int? MissingDistances);
+
+/// <summary>ITS Dispatch, SSP and in-stock item summaries.</summary>
+/// <param name="FirstDeliveryDate">Field 313 (date).</param>
+/// <param name="DispatchRecords">Field 231.</param>
+/// <param name="DispatchRecordsWithCityMismatch">Field 227.</param>
+/// <param name="ShipperCities">Field 228 (combined text).</param>
+/// <param name="DailySspRecords">Field 362.</param>
+/// <param name="CanCreatePurchaseOrder">
+/// Field 388, "Create Daily ssp Filter" (a "Yes"/"No" formula, as a bool): Viable, dormant or
+/// Shipping, with payment terms and a main contact's name, phone and email.
+/// </param>
+/// <param name="InStockItemCount">Field 188.</param>
+/// <param name="InStockItemsWithTruckType">Field 232.</param>
+/// <param name="InStockMaterialTypes">Field 402 (combined text).</param>
+public sealed record SupplierShippingSummaryDto(
+    DateOnly? FirstDeliveryDate,
+    int? DispatchRecords,
+    int? DispatchRecordsWithCityMismatch,
+    IReadOnlyList<string> ShipperCities,
+    int? DailySspRecords,
+    bool? CanCreatePurchaseOrder,
+    int? InStockItemCount,
+    int? InStockItemsWithTruckType,
+    IReadOnlyList<string> InStockMaterialTypes);
+
+/// <summary>Settlement statement inputs and totals (Cietrade expenses). Null means empty in Quickbase.</summary>
+/// <param name="Terms">Field 277 (dropdown, exact text; the legacy terms field, see field 320 for payment terms).</param>
+/// <param name="StartDate">Field 374 (date).</param>
+/// <param name="EndDate">Field 375 (date).</param>
+/// <param name="PaymentDate">Field 379 (date).</param>
+/// <param name="MinimumWeightLbs">Field 377 (numeric).</param>
+/// <param name="TotalAmount">Field 372 (currency), by effective dates.</param>
+/// <param name="TotalAmountByPaymentDate">Field 380 (currency).</param>
+/// <param name="ChargebackExpensesEffective">Field 368.</param>
+/// <param name="ChargebackExpensesPayment">Field 383.</param>
+/// <param name="DeadFreightExpensesEffective">Field 369.</param>
+/// <param name="DeadFreightExpensesPayment">Field 384.</param>
+/// <param name="AdjustmentExpensesEffective">Field 370.</param>
+/// <param name="AdjustmentExpensesPayment">Field 385.</param>
+/// <param name="AdvanceExpensesEffective">Field 373.</param>
+/// <param name="AdvanceExpensesPayment">Field 386.</param>
+public sealed record SupplierSettlementDto(
+    string? Terms,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
+    DateOnly? PaymentDate,
+    decimal? MinimumWeightLbs,
+    decimal? TotalAmount,
+    decimal? TotalAmountByPaymentDate,
+    int? ChargebackExpensesEffective,
+    int? ChargebackExpensesPayment,
+    int? DeadFreightExpensesEffective,
+    int? DeadFreightExpensesPayment,
+    int? AdjustmentExpensesEffective,
+    int? AdjustmentExpensesPayment,
+    int? AdvanceExpensesEffective,
+    int? AdvanceExpensesPayment);
+
+/// <summary>The Consumer Price Sheet row the supplier's target pricing uses. Null means empty in Quickbase.</summary>
+/// <param name="RelatedTargetPrice">Field 343: the price sheet row's Record ID#.</param>
+/// <param name="ConsumerAccount">Field 344, "Target Price - Consumer - Account" (lookup).</param>
+/// <param name="RelatedMaterial">Field 357 (lookup Record ID#).</param>
+/// <param name="TargetCostOfFreight">Field 351 (currency): Target Freight Cost / Target FR/UOM.</param>
+/// <param name="TargetOfferMargin">Field 353 (currency): consumer price less freight and offer.</param>
+public sealed record SupplierTargetPricingDto(
+    int? RelatedTargetPrice,
+    string? ConsumerAccount,
+    int? RelatedMaterial,
+    decimal? TargetCostOfFreight,
+    decimal? TargetOfferMargin);
 
 /// <param name="Source">
 /// <c>Cache</c>, <c>Quickbase</c> (fetched just now), <c>StaleCache</c> (Quickbase
@@ -109,6 +475,11 @@ public sealed record SupplierYardCapabilitiesResponse(SupplierYardCapabilitiesDt
 /// <param name="PriceInGrossTons">Field 349 (currency).</param>
 /// <param name="TargetPoNumber">Field 358, "Target PO Number" (text).</param>
 /// <param name="PriceChangeFromPrior">Field 363 (currency).</param>
+/// <param name="Account">Field 8: the supplier's name (the pricing modal's header).</param>
+/// <param name="RelatedTargetPrice">Field 343: the Consumer Price Sheet row the prices come from.</param>
+/// <param name="TargetConsumerAccount">Field 344 (lookup): the consumer the target price is for, e.g. "MetalX - Delta".</param>
+/// <param name="TargetCostOfFreight">Field 351 (currency, formula): Target Freight Cost / Target FR/UOM, per UOM.</param>
+/// <param name="TargetOfferMargin">Field 353 (currency, formula): Target Break Even less Target Offer, per UOM.</param>
 public sealed record SupplierTargetPricingProgressRailDto(
     int RecordId,
     string? TargetMaterial,
@@ -124,7 +495,12 @@ public sealed record SupplierTargetPricingProgressRailDto(
     decimal? PriceInCwt,
     decimal? PriceInGrossTons,
     string? TargetPoNumber,
-    decimal? PriceChangeFromPrior);
+    decimal? PriceChangeFromPrior,
+    string? Account = null,
+    int? RelatedTargetPrice = null,
+    string? TargetConsumerAccount = null,
+    decimal? TargetCostOfFreight = null,
+    decimal? TargetOfferMargin = null);
 
 public sealed record SupplierTargetPricingProgressRailResponse(
     SupplierTargetPricingProgressRailDto TargetPricingProgressRail, DataFreshness Freshness);

@@ -26,11 +26,35 @@ public static class SupplierResponses
               "320": { "value": "Net 5" },
               "321": { "value": true },
               "346": { "value": 257 },
-              "355": { "value": "(321) 356-4622" }
+              "355": { "value": "(321) 356-4622" },
+              "1": { "value": "2024-03-04T15:20:00Z" },
+              "4": { "value": { "email": "dale@scrapgo.com", "id": "11111111.aaaa", "name": "Dale" } },
+              "18": { "value": 28.6934 },
+              "63": { "value": "Auto Salvage" },
+              "65": { "value": true },
+              "84": { "value": "Contacted" },
+              "91": { "value": 3 },
+              "101": { "value": 41 },
+              "118": { "value": 18234.56 },
+              "122": { "value": [ "pipoe720@hotmail.com" ] },
+              "141": { "value": "2026-11-02" },
+              "191": { "value": "Shipping" },
+              "193": { "value": "Connected" },
+              "212": { "value": "2026-10-06T18:30:00Z" },
+              "224": { "value": false },
+              "295": { "value": "2350 Vulcan Rd" },
+              "298": { "value": "FL" },
+              "313": { "value": "2025-01-15" },
+              "325": { "value": "No" },
+              "336": { "value": 180 },
+              "353": { "value": 12.5 },
+              "372": { "value": 10450.25 },
+              "388": { "value": "Yes" },
+              "402": { "value": [ "Shred", "Cast" ] }
             }
           ],
           "fields": [],
-          "metadata": { "numFields": 18, "numRecords": 1, "skip": 0, "totalRecords": 1 }
+          "metadata": { "numFields": 44, "numRecords": 1, "skip": 0, "totalRecords": 1 }
         }
         """;
 
@@ -113,6 +137,7 @@ public static class SupplierResponses
           "data": [
             {
               "3": { "value": 17511 },
+              "8": { "value": "PYP - Hawkins Point 1207" },
               "336": { "value": 180 },
               "337": { "value": "Net Ton" },
               "339": { "value": 2.5 },
@@ -124,7 +149,11 @@ public static class SupplierResponses
               "347": { "value": 0.1285 },
               "348": { "value": 12.85 },
               "349": { "value": 287.84 },
+              "343": { "value": 812 },
+              "344": { "value": "MetalX - Delta" },
+              "351": { "value": 50.02 },
               "352": { "value": "#1 HMS" },
+              "353": { "value": 25.75 },
               "358": { "value": "" },
               "363": { "value": -5 }
             }

@@ -11,6 +11,15 @@ public interface ISupplierSource
     /// <exception cref="SupplierSourceUnavailableException">The source failed and nothing cached could be served.</exception>
     Task<Sourced<SupplierDto?>> FindByRecordIdAsync(int recordId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Re-reads every per-supplier view of the Suppliers table from Quickbase (detail, call
+    /// status, yard capabilities, Target Pricing — Progress Rail, Other Prospect Information),
+    /// skipping the cache, so reads after a write see it. List pages keep their cached copy
+    /// until it expires. Returns the detail; null value when there is no such supplier.
+    /// </summary>
+    /// <exception cref="SupplierSourceUnavailableException">Quickbase failed.</exception>
+    Task<Sourced<SupplierDto?>> RefreshAsync(int recordId, CancellationToken cancellationToken);
+
     /// <summary>One supplier's call and prospect status by Record ID#; null value when there is no such supplier.</summary>
     /// <exception cref="SupplierSourceUnavailableException">The source failed and nothing cached could be served.</exception>
     Task<Sourced<SupplierCallProspectStatusDto?>> FindCallProspectStatusAsync(int recordId, CancellationToken cancellationToken);

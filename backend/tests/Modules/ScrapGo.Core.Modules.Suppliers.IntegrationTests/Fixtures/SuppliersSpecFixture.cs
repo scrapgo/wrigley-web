@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ScrapGo.Core.Modules.Identity.Domain.Authorization;
+using ScrapGo.Core.Modules.Identity.Domain.Features;
 using ScrapGo.Core.Modules.Identity.Domain.Users;
 
 namespace ScrapGo.Core.Modules.Suppliers.IntegrationTests.Fixtures;
@@ -50,7 +51,50 @@ public sealed class SuppliersSpecFixture : IdentitySpecFixture
         return CreateToken(uid);
     }
 
+    /// <summary>
+    /// A token for an internal ScrapGo User with Supplier editing turned on for them
+    /// (<c>suppliers.edit_all</c>: the role holds it; the Targeted <c>supplier_edit</c> feature targets the user).
+    /// </summary>
+    public async Task<string> SeedSupplierEditorAsync()
+    {
+        var (uid, userId) = await this.SeedUserAsync($"editor-{Guid.NewGuid():N}@scrapgo.example", UserType.Internal);
+        await this.AssignRoleAsync(userId, await RoleIdAsync(DefaultRoleNames.ScrapGoUser));
+        await TargetSupplierEditAsync(userId);
+        return CreateToken(uid);
+    }
+
+    /// <summary>
+    /// A token for an external user linked to <paramref name="supplierRecordIds"/> with a spec role holding
+    /// <c>suppliers.view_own</c> and <c>suppliers.edit_own</c> (no seeded role grants edit_own), Supplier editing targeted.
+    /// </summary>
+    public async Task<string> SeedExternalSupplierEditorAsync(params int[] supplierRecordIds)
+    {
+        var role = Role.Create($"editor_{Guid.NewGuid():N}", "Spec supplier editor", null, UserType.External, isSystem: false);
+        DbContext.Roles.Add(role);
+        await DbContext.SaveChangesAsync();
+        var permissionIds = await DbContext.Permissions.AsNoTracking()
+            .Where(p => p.Key == Permissions.SuppliersViewOwn || p.Key == Permissions.SuppliersEditOwn)
+            .Select(p => p.Id)
+            .ToListAsync();
+        DbContext.RolePermissions.AddRange(permissionIds.Select(id => RolePermission.Create(role.Id, id)));
+
+        var (uid, userId) = await this.SeedUserAsync($"seller-editor-{Guid.NewGuid():N}@acme.example");
+        DbContext.UserRoles.Add(UserRole.Assign(userId, role.Id, UserType.External, null, DateTimeOffset.UtcNow));
+        DbContext.UserSuppliers.AddRange(supplierRecordIds.Select(id => UserSupplier.Link(userId, id, null, DateTimeOffset.UtcNow)));
+        await DbContext.SaveChangesAsync();
+        await TargetSupplierEditAsync(userId);
+        return CreateToken(uid);
+    }
+
     public static string SuppliersPath(string suffix = "") => $"/api/suppliers{suffix}";
+
+    private async Task TargetSupplierEditAsync(int userId)
+    {
+        var featureId = await DbContext.Features.AsNoTracking().Where(f => f.Key == FeatureKeys.SupplierEdit).Select(f => f.Id).SingleAsync();
+        DbContext.FeatureTargets.Add(FeatureTarget.ForUser(featureId, userId));
+        await DbContext.SaveChangesAsync();
+        EvictAccess();
+    }
 
     private Task<int> RoleIdAsync(string key) =>
         DbContext.Roles.AsNoTracking().Where(r => r.Key == key).Select(r => r.Id).SingleAsync();

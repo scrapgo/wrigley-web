@@ -9,12 +9,17 @@ namespace ScrapGo.Core.Modules.QuickbaseEngine.Application.Abstractions;
 public interface IQuickbaseWriteClient
 {
     /// <summary>Runs <c>POST /v1/records</c> once and returns the response as it came, success or not.</summary>
+    /// <param name="mergeFieldId">
+    /// The key field rows are matched on (<c>mergeFieldId</c>): 3 to update by Record ID#.
+    /// Null for a plain insert.
+    /// </param>
     /// <exception cref="QuickbaseApiException">No response arrived (timeout, network failure); <c>StatusCode</c> is null.</exception>
     Task<QuickbaseWriteResponse> InsertRecordsAsync(
         string tableId,
         IReadOnlyList<IReadOnlyDictionary<int, JsonNode?>> rows,
         IReadOnlyList<int> fieldsToReturn,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        int? mergeFieldId = null);
 }
 
 /// <param name="RetryAfter">The <c>Retry-After</c> header, when Quickbase sent one (on 429).</param>

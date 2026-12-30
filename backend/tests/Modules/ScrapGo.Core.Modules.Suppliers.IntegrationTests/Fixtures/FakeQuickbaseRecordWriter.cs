@@ -14,6 +14,8 @@ public sealed class FakeQuickbaseRecordWriter : IQuickbaseRecordWriter
 
     public ConcurrentQueue<QuickbaseInsert> Inserts { get; } = new();
 
+    public ConcurrentQueue<QuickbaseUpdate> Updates { get; } = new();
+
     /// <summary>When set, inserts into this table throw (e.g. the inventory table).</summary>
     public string? FailTable { get; set; }
 
@@ -25,6 +27,7 @@ public sealed class FakeQuickbaseRecordWriter : IQuickbaseRecordWriter
     public void Reset()
     {
         Inserts.Clear();
+        Updates.Clear();
         FailTable = null;
         Failure = new("Simulated failure.", 400);
     }
@@ -49,6 +52,19 @@ public sealed class FakeQuickbaseRecordWriter : IQuickbaseRecordWriter
         };
 
         return Task.FromResult(new QuickbaseInsertResult([id], [record]));
+    }
+
+    /// <summary>Records the update; every row's Record ID# comes back as updated (or <see cref="Failure"/> for <see cref="FailTable"/>).</summary>
+    public Task<QuickbaseUpdateResult> UpdateAsync(QuickbaseUpdate update, CancellationToken cancellationToken = default)
+    {
+        Updates.Enqueue(update);
+        if (update.TableId == FailTable)
+        {
+            throw Failure;
+        }
+
+        return Task.FromResult(new QuickbaseUpdateResult(
+            [.. update.Rows.Select(row => row[3]!.GetValue<int>())], []));
     }
 }
 

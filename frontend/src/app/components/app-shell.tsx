@@ -30,11 +30,12 @@ interface AppShellProps {
     active: NavKey
     title: string
     subtitle?: string
+    breadcrumb?: ReactNode
     actions?: ReactNode
     children: ReactNode
 }
 
-export function AppShell({ active, title, subtitle, actions, children }: AppShellProps) {
+export function AppShell({ active, title, subtitle, breadcrumb, actions, children }: AppShellProps) {
     const [mobileOpen, setMobileOpen] = useState(false)
     const [workspace, setWorkspace] = useState<Workspace>(WORKSPACES[0])
     const [globalSearch, setGlobalSearch] = useState("")
@@ -191,6 +192,11 @@ export function AppShell({ active, title, subtitle, actions, children }: AppShel
                 <div className="border-b border-border bg-card">
                     <div className="flex flex-col gap-4 px-4 py-6 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
                         <div className="animate-rise">
+                            {breadcrumb && (
+                                <nav aria-label="Breadcrumb" className="mb-2">
+                                    {breadcrumb}
+                                </nav>
+                            )}
                             <h1 className="text-2xl font-bold text-ink-900 sm:text-3xl">
                                 {title}
                             </h1>

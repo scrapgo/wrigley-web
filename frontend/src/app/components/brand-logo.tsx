@@ -1,21 +1,17 @@
 import { cn } from "../lib/utils"
 
 interface BrandLogoProps {
-    /** Show the "SCRAPGO" wordmark next to the hexagon mark. */
+    /** Show the SCRAPGO wordmark next to the mark. */
     withWordmark?: boolean
-    /** Render the wordmark in light text (for dark backgrounds). */
+    /** Render the wordmark in light text on dark backgrounds. */
     inverted?: boolean
     /** Show the "DOWNSTREAM" product tagline beneath the wordmark. */
     withTagline?: boolean
     className?: string
-    /** Height of the hexagon mark in pixels. */
+    /** Height of the mark in pixels. */
     size?: number
 }
 
-/**
- * ScrapGo brand lockup — hexagonal scrap-metal badge with the green accent
- * panel, matching the mark used on scrapgo.com.
- */
 export function BrandLogo({
     withWordmark = true,
     inverted = false,
@@ -53,42 +49,14 @@ export function BrandLogo({
     )
 }
 
-/** The hexagon mark on its own. */
 export function BrandMark({ size = 36, className }: { size?: number; className?: string }) {
     return (
-        <svg
-            width={size}
+        <img
+            src="/scrapgo-mark-transparent.png"
+            alt="ScrapGo"
+            className={cn("shrink-0 object-contain", className)}
+            width={size * (92 / 102)}
             height={size}
-            viewBox="0 0 64 64"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className={cn("shrink-0", className)}
-            role="img"
-            aria-label="ScrapGo"
-        >
-            <defs>
-                <linearGradient id="bm-green" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#4ecb3a" />
-                    <stop offset="1" stopColor="#2f9a20" />
-                </linearGradient>
-                <linearGradient id="bm-grey-a" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#8a8a8a" />
-                    <stop offset="1" stopColor="#6b6b6b" />
-                </linearGradient>
-                <linearGradient id="bm-grey-b" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" stopColor="#6f6f6f" />
-                    <stop offset="1" stopColor="#4f4f4f" />
-                </linearGradient>
-            </defs>
-
-            <path d="M32 1.5 58.5 16.75v30.5L32 62.5 5.5 47.25v-30.5z" fill="#242429" />
-            <path d="M32 32 32 6 55 19.5z" fill="url(#bm-grey-a)" />
-            <path d="M32 32 55 19.5 55 44.5z" fill="url(#bm-green)" />
-            <path d="M32 32 55 44.5 32 58z" fill="url(#bm-grey-b)" />
-            <path d="M32 32 32 58 9 44.5z" fill="url(#bm-grey-a)" />
-            <path d="M32 32 9 44.5 9 19.5z" fill="url(#bm-grey-b)" />
-            <path d="M32 32 9 19.5 32 6z" fill="url(#bm-grey-a)" />
-            <path d="M32 24.5 38.5 28.25v7.5L32 39.5 25.5 35.75v-7.5z" fill="#0c0607" />
-        </svg>
+        />
     )
 }

@@ -6,7 +6,7 @@ import { SupplierDetailPanel } from '../components/suppliers/supplier-detail-pan
 
 export const Route = createFileRoute('/suppliers_/$recordId')({
     component: () => (
-        <RequirePermission anyOf={['suppliers.view_all', 'suppliers.view_own']}>
+        <RequirePermission anyOf={['suppliers.view_all']}>
             <SupplierDetailComponent />
         </RequirePermission>
     ),

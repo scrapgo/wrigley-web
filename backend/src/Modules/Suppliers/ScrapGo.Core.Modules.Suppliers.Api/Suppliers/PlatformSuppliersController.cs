@@ -16,8 +16,7 @@ namespace ScrapGo.Core.Modules.Suppliers.Api.Suppliers;
 public sealed class PlatformSuppliersController(SupplierService suppliers) : ControllerBase
 {
     /// <summary>
-    /// Suppliers with a name, sorted by name, one page at a time, each a full
-    /// supplier record (the same fields as <c>GET /api/suppliers/{recordId}</c>).
+    /// Supplier summaries with a name, sorted by name, one page at a time.
     /// <c>search</c> filters by a name substring; <c>top</c> is 1 to 1000 (default 100).
     /// </summary>
     [HttpGet]
@@ -40,6 +39,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
 
     /// <summary>One supplier by its Quickbase Record ID#.</summary>
     [HttpGet("{recordId:int}")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -55,6 +55,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
 
     /// <summary>One supplier's Target Pricing — Progress Rail: target material, offer, freight, prices per unit, PO number.</summary>
     [HttpGet("{recordId:int}/target-pricing-progress-rail")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierTargetPricingProgressRailResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -73,6 +74,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
     /// list when it has none.
     /// </summary>
     [HttpGet("{recordId:int}/in-stock-items")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierInStockItemsResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -87,6 +89,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
 
     /// <summary>The supplier's contacts (Quickbase Contacts table), main contact first. An empty list when it has none.</summary>
     [HttpGet("{recordId:int}/contacts")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierContactsResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -101,6 +104,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
 
     /// <summary>The supplier's call notes history (Quickbase Call Notes table), newest first. An empty list when it has none.</summary>
     [HttpGet("{recordId:int}/call-notes-history")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierCallNotesHistoryResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -120,6 +124,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
     /// statuses; without it every status is returned.
     /// </summary>
     [HttpGet("{recordId:int}/linked-its-dispatch-records")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [EndpointSummary("The supplier's ITS dispatch loads, optionally filtered by status")]
     [EndpointDescription(
         "Every load linked to the supplier (ITS Dispatch field 366), newest ship date first, with every field on the load form. " +
@@ -196,6 +201,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
     /// first, filtered, searched, sorted and paged.
     /// </summary>
     [HttpGet("{recordId:int}/consumer-distances")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [EndpointSummary("The consumers within a radius of the supplier (500 miles by default), nearest first")]
     [EndpointDescription(
         "Every consumer within `radius` miles of the supplier, from the Quickbase Distances table (`brxnbvefa`, field 8 = the supplier), " +
@@ -227,6 +233,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
 
     /// <summary>The values the Consumer Distances filters offer (dropdown lists and slider ranges) for the same radius.</summary>
     [HttpGet("{recordId:int}/consumer-distances/filter-options")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [EndpointSummary("The Consumer Distances filter dropdowns and slider ranges, for the same radius")]
     [EndpointDescription(
         "Distinct states, cities, materials, UOMs and POs (sorted), and the min and max of haversine miles, road miles, buy price " +
@@ -249,6 +256,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
 
     /// <summary>One supplier's yard capabilities: crusher, baler, scale, loading options and so on (all yes/no).</summary>
     [HttpGet("{recordId:int}/yard-capabilities")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierYardCapabilitiesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -267,6 +275,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
     /// reassignment, office, out of business, and its most recent activity.
     /// </summary>
     [HttpGet("{recordId:int}/other-prospect-information")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierOtherProspectInformationResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -282,6 +291,7 @@ public sealed class PlatformSuppliersController(SupplierService suppliers) : Con
 
     /// <summary>One supplier's call and prospect status: last call result, objection, call back date, notes.</summary>
     [HttpGet("{recordId:int}/call-prospect-status")]
+    [RequirePermission(SupplierPermissions.ViewAll)]
     [ProducesResponseType<SupplierCallProspectStatusResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

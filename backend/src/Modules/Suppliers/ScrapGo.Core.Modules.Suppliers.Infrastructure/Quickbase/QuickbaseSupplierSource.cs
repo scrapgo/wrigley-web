@@ -21,6 +21,31 @@ public sealed class QuickbaseSupplierSource(IQuickbaseQueryService quickbase, IL
         return new(supplier, Freshness(result));
     }
 
+    public async Task<Sourced<SupplierDto?>> RefreshAsync(int recordId, CancellationToken cancellationToken)
+    {
+        // The per-supplier views are separate cache entries (one per field list): refresh
+        // each so none serves the old values. One at a time: the cache shares a scoped DbContext.
+        var where = SuppliersTable.ByRecordId(recordId);
+        IReadOnlyList<int>[] views =
+        [
+            SuppliersTable.CallProspectStatusFields,
+            SuppliersTable.YardCapabilitiesFields,
+            SuppliersTable.TargetPricingProgressRailFields,
+            SuppliersTable.OtherProspectInformationFields,
+        ];
+        foreach (var fields in views)
+        {
+            await QueryAsync(new QuickbaseQuery(SuppliersTable.TableId, fields, where), cancellationToken, forceRefresh: true);
+        }
+
+        var result = await QueryAsync(
+            new QuickbaseQuery(SuppliersTable.TableId, SuppliersTable.DetailFields, where), cancellationToken, forceRefresh: true);
+        using var document = JsonDocument.Parse(result.ResponseJson);
+        var supplier = Rows(document).Select(row => ToSupplier(new QuickbaseRecord(row))).FirstOrDefault();
+
+        return new(supplier, Freshness(result));
+    }
+
     public async Task<Sourced<SupplierCallProspectStatusDto?>> FindCallProspectStatusAsync(int recordId, CancellationToken cancellationToken)
     {
         var result = await QueryAsync(
@@ -346,11 +371,12 @@ public sealed class QuickbaseSupplierSource(IQuickbaseQueryService quickbase, IL
         return new(new SupplierPage(items, total), Freshness(result));
     }
 
-    private async Task<QuickbaseQueryResult> QueryAsync(QuickbaseQuery query, CancellationToken cancellationToken)
+    private async Task<QuickbaseQueryResult> QueryAsync(
+        QuickbaseQuery query, CancellationToken cancellationToken, bool forceRefresh = false)
     {
         try
         {
-            return await quickbase.QueryAsync(query, cancellationToken: cancellationToken);
+            return await quickbase.QueryAsync(query, forceRefresh, cancellationToken);
         }
         catch (QuickbaseApiException ex)
         {
@@ -384,8 +410,196 @@ public sealed class QuickbaseSupplierSource(IQuickbaseQueryService quickbase, IL
                 record.Decimal(SuppliersTable.TargetConsumerPrice),
                 record.Int(SuppliersTable.DeliveredLast90Days),
                 record.Int(SuppliersTable.DeliveredBefore90Days),
-                QuickbaseDeadFreight.FromQuickbase(record.Bool(SuppliersTable.DeadFreight)))
+                QuickbaseDeadFreight.FromQuickbase(record.Bool(SuppliersTable.DeadFreight)),
+                ToProfile(record),
+                ToAddress(record),
+                ToLead(record),
+                ToMainContact(record),
+                ToRelatedContact(record),
+                ToActivitySummary(record),
+                ToDealSummary(record),
+                ToDistanceSummary(record),
+                ToShippingSummary(record),
+                ToSettlement(record),
+                ToTargetPricing(record),
+                ToCallProspectStatus(record)!,
+                ToYardCapabilities(record)!,
+                ToTargetPricingProgressRail(record)!)
             : null;
+
+    private static SupplierProfileDto ToProfile(QuickbaseRecord record) => new(
+        record.Text(SuppliersTable.CompanyType),
+        record.Text(SuppliersTable.AlternativeName),
+        record.Text(SuppliersTable.Phone),
+        record.Text(SuppliersTable.CompanyPhone),
+        record.Text(SuppliersTable.AlternatePhone),
+        record.Text(SuppliersTable.LocalPhone),
+        record.Text(SuppliersTable.Website),
+        record.Text(SuppliersTable.Street2),
+        record.Choice(SuppliersTable.ProvinceOfCanada),
+        record.Choice(SuppliersTable.SalesRegion),
+        record.Decimal(SuppliersTable.Latitude),
+        record.Decimal(SuppliersTable.Longitude),
+        record.Text(SuppliersTable.DotNumber),
+        record.Text(SuppliersTable.FederalTaxId),
+        record.Bool(SuppliersTable.Headquarters),
+        record.Int(SuppliersTable.RelatedSupplierParent),
+        record.Text(SuppliersTable.SupplierParentName),
+        record.Bool(SuppliersTable.CurrentCustomer),
+        record.Choice(SuppliersTable.HouseAccount),
+        record.Bool(SuppliersTable.GoodSupplier),
+        record.Bool(SuppliersTable.AccountNameMisspelled),
+        record.Bool(SuppliersTable.OutOfBusiness),
+        record.Bool(SuppliersTable.RemoveFromAllReports),
+        record.Text(SuppliersTable.RelatedSupplierOffice),
+        record.Bool(SuppliersTable.RentsMobileCrusher),
+        record.Bool(SuppliersTable.NeedsMobileCrusher),
+        record.Bool(SuppliersTable.ShredderProvidesMobileCrushing),
+        record.Text(SuppliersTable.BubbleId),
+        record.Int(SuppliersTable.CietradeId),
+        record.Int(SuppliersTable.OldRecordId),
+        record.Text(SuppliersTable.Keyword),
+        record.Text(SuppliersTable.LkqCompanyNumberFormula),
+        record.Text(SuppliersTable.LkqCompanyNo),
+        record.Text(SuppliersTable.LkqPlantManagerEmail),
+        record.YesNo(SuppliersTable.IsPyp),
+        record.Text(SuppliersTable.PypNamingConvention),
+        record.DateTime(SuppliersTable.DateCreated),
+        record.DateTime(SuppliersTable.DateModified),
+        record.User(SuppliersTable.RecordOwner),
+        record.User(SuppliersTable.LastModifiedByUser));
+
+    private static SupplierAddressDto ToAddress(QuickbaseRecord record) => new(
+        record.Text(SuppliersTable.AddressStreet1),
+        record.Text(SuppliersTable.AddressStreet2),
+        record.Text(SuppliersTable.AddressCity),
+        record.Choice(SuppliersTable.AddressRegion),
+        record.Text(SuppliersTable.AddressPostalCode),
+        record.Text(SuppliersTable.AddressCountry));
+
+    private static SupplierLeadDto ToLead(QuickbaseRecord record) => new(
+        record.Text(SuppliersTable.LeadSource),
+        record.Choice(SuppliersTable.Stage),
+        record.Text(SuppliersTable.StageFormula),
+        record.User(SuppliersTable.LeadOwner),
+        record.DateTime(SuppliersTable.DateAssigned),
+        record.Text(SuppliersTable.LeadDescription),
+        record.Choice(SuppliersTable.LatestLeadStatus),
+        record.Bool(SuppliersTable.OkToAssign),
+        record.Choice(SuppliersTable.Action),
+        record.Choice(SuppliersTable.InfoQuality),
+        record.Choice(SuppliersTable.CallStatus),
+        record.Date(SuppliersTable.CallDate),
+        record.Date(SuppliersTable.FollowUpDate),
+        record.Date(SuppliersTable.DayOfWeekToBeCalled),
+        record.Bool(SuppliersTable.CallBackTomorrow),
+        record.Text(SuppliersTable.LastCallStage),
+        record.Int(SuppliersTable.RelatedSupplierStatus),
+        record.Text(SuppliersTable.SupplierStatus),
+        record.Text(SuppliersTable.SupplierStatusDescription),
+        record.DateTime(SuppliersTable.LastReassignedSupplier),
+        record.Date(SuppliersTable.LastDateReassigned),
+        record.Date(SuppliersTable.FirstDateContacted),
+        record.TextList(SuppliersTable.ListOfAssigned),
+        record.TextList(SuppliersTable.ListOfAssignedAms));
+
+    private static SupplierMainContactDto ToMainContact(QuickbaseRecord record) => new(
+        record.TextList(SuppliersTable.MainContactFirstNames),
+        record.TextList(SuppliersTable.MainContactLastNames),
+        record.TextList(SuppliersTable.MainContactEmails),
+        record.TextList(SuppliersTable.MainContactPhones),
+        record.YesNo(SuppliersTable.MainContactMissing),
+        record.Int(SuppliersTable.NumberOfMainContacts),
+        record.Int(SuppliersTable.MainContactsMissingEmail),
+        record.Int(SuppliersTable.NumberOfContacts),
+        record.Int(SuppliersTable.ContactsWithEmail));
+
+    private static SupplierRelatedContactDto ToRelatedContact(QuickbaseRecord record) => new(
+        record.Int(SuppliersTable.RelatedContact),
+        record.Text(SuppliersTable.RelatedContactFullName),
+        record.Text(SuppliersTable.RelatedContactFirstName),
+        record.Text(SuppliersTable.RelatedContactLastName),
+        record.Text(SuppliersTable.RelatedContactEmail),
+        record.Text(SuppliersTable.RelatedContactPhone),
+        record.Text(SuppliersTable.RelatedContactType),
+        record.Int(SuppliersTable.RelatedContactMinimumRecordId));
+
+    private static SupplierActivitySummaryDto ToActivitySummary(QuickbaseRecord record) => new(
+        record.Int(SuppliersTable.ActivityRecords),
+        record.Int(SuppliersTable.ActivitiesCurrentAm),
+        record.Int(SuppliersTable.ActivitiesWithDecisionMaker),
+        record.Int(SuppliersTable.ActivitiesWithNoContact),
+        record.Int(SuppliersTable.CallOrEmailActivities),
+        record.Int(SuppliersTable.CallActivities),
+        record.Int(SuppliersTable.EmailActivities),
+        record.Int(SuppliersTable.CallActivitiesWithEmptyNotes),
+        record.Int(SuppliersTable.CallActivitiesWithNotes),
+        record.Int(SuppliersTable.ViableActivities),
+        record.Int(SuppliersTable.ActivitiesAssignedToOtherAm),
+        record.Int(SuppliersTable.DealActivitiesWithoutDecisionMaker),
+        record.DateTime(SuppliersTable.DateOfMostRecentCall),
+        record.Date(SuppliersTable.MostRecentCallDate),
+        record.TextList(SuppliersTable.MostRecentCallNote),
+        record.Date(SuppliersTable.LastDayOfWeekOfCall),
+        record.DateTime(SuppliersTable.MaximumActivityDateCreated),
+        record.Date(SuppliersTable.MaximumActivityDateModified),
+        record.TextList(SuppliersTable.LatestSupplierStage),
+        record.TextList(SuppliersTable.LatestDealActivityStatus),
+        record.Text(SuppliersTable.LatestDealStatus));
+
+    private static SupplierDealSummaryDto ToDealSummary(QuickbaseRecord record) => new(
+        record.Int(SuppliersTable.NumberOfDeals),
+        record.Int(SuppliersTable.NumberOfQuotes),
+        record.Int(SuppliersTable.LatestDealRecordId),
+        record.DateTime(SuppliersTable.MaximumDealDateModified),
+        record.Int(SuppliersTable.DealsAssignedToOther),
+        record.TextList(SuppliersTable.DealAssignees));
+
+    private static SupplierDistanceSummaryDto ToDistanceSummary(QuickbaseRecord record) => new(
+        record.Int(SuppliersTable.ConsumersWithin500Miles),
+        record.Int(SuppliersTable.ConsumerMilesUnder500),
+        record.Decimal(SuppliersTable.TotalDistanceMiles),
+        record.Decimal(SuppliersTable.TotalDistanceMilesUnder500),
+        record.Int(SuppliersTable.ZeroDistances),
+        record.Int(SuppliersTable.SameStateZeroDistances),
+        record.Int(SuppliersTable.RelevantConsumerDistanceRecords),
+        record.Int(SuppliersTable.DistanceRecords),
+        record.Int(SuppliersTable.MissingDistances));
+
+    private static SupplierShippingSummaryDto ToShippingSummary(QuickbaseRecord record) => new(
+        record.Date(SuppliersTable.FirstDeliveryDate),
+        record.Int(SuppliersTable.DispatchRecords),
+        record.Int(SuppliersTable.DispatchRecordsWithCityMismatch),
+        record.TextList(SuppliersTable.ShipperCities),
+        record.Int(SuppliersTable.DailySspRecords),
+        record.YesNo(SuppliersTable.CanCreatePurchaseOrder),
+        record.Int(SuppliersTable.InStockItemCount),
+        record.Int(SuppliersTable.InStockItemsWithTruckType),
+        record.TextList(SuppliersTable.InStockMaterialTypes));
+
+    private static SupplierSettlementDto ToSettlement(QuickbaseRecord record) => new(
+        record.Choice(SuppliersTable.Terms),
+        record.Date(SuppliersTable.SettlementStartDate),
+        record.Date(SuppliersTable.SettlementEndDate),
+        record.Date(SuppliersTable.SettlementPaymentDate),
+        record.Decimal(SuppliersTable.MinimumWeightLbs),
+        record.Decimal(SuppliersTable.TotalSettlementAmount),
+        record.Decimal(SuppliersTable.TotalSettlementAmountByPaymentDate),
+        record.Int(SuppliersTable.ChargebackExpensesEffective),
+        record.Int(SuppliersTable.ChargebackExpensesPayment),
+        record.Int(SuppliersTable.DeadFreightExpensesEffective),
+        record.Int(SuppliersTable.DeadFreightExpensesPayment),
+        record.Int(SuppliersTable.AdjustmentExpensesEffective),
+        record.Int(SuppliersTable.AdjustmentExpensesPayment),
+        record.Int(SuppliersTable.AdvanceExpensesEffective),
+        record.Int(SuppliersTable.AdvanceExpensesPayment));
+
+    private static SupplierTargetPricingDto ToTargetPricing(QuickbaseRecord record) => new(
+        record.Int(SuppliersTable.RelatedTargetPrice),
+        record.Text(SuppliersTable.TargetPriceConsumerAccount),
+        record.Int(SuppliersTable.TargetRelatedMaterial),
+        record.Decimal(SuppliersTable.TargetCostOfFreight),
+        record.Decimal(SuppliersTable.TargetOfferMargin));
 
     private static SupplierTargetPricingProgressRailDto? ToTargetPricingProgressRail(QuickbaseRecord record) =>
         record.Int(SuppliersTable.RecordId) is { } recordId
@@ -404,7 +618,12 @@ public sealed class QuickbaseSupplierSource(IQuickbaseQueryService quickbase, IL
                 record.Decimal(SuppliersTable.PriceInCwt),
                 record.Decimal(SuppliersTable.PriceInGrossTons),
                 record.Text(SuppliersTable.TargetPoNumber),
-                record.Decimal(SuppliersTable.PriceChangeFromPrior))
+                record.Decimal(SuppliersTable.PriceChangeFromPrior),
+                record.Text(SuppliersTable.Account),
+                record.Int(SuppliersTable.RelatedTargetPrice),
+                record.Text(SuppliersTable.TargetPriceConsumerAccount),
+                record.Decimal(SuppliersTable.TargetCostOfFreight),
+                record.Decimal(SuppliersTable.TargetOfferMargin))
             : null;
 
     private static SupplierYardCapabilitiesDto? ToYardCapabilities(QuickbaseRecord record) =>

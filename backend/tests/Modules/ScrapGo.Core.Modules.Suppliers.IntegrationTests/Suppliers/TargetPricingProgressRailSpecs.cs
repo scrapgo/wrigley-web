@@ -18,7 +18,7 @@ public class TargetPricingProgressRailSpecs
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var query = fixture.Quickbase.Queries.Last();
             Assert.Equal("bqrcgnatz", query.TableId);
-            Assert.Equal([3, 352, 342, 336, 337, 339, 340, 341, 346, 345, 347, 348, 349, 358, 363], query.Select);
+            Assert.Equal([3, 352, 342, 336, 337, 339, 340, 341, 346, 345, 347, 348, 349, 358, 363, 8, 343, 344, 351, 353], query.Select);
             Assert.Equal("{3.EX.'17511'}", query.Where);
 
             var pricing = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("targetPricingProgressRail");
@@ -38,6 +38,11 @@ public class TargetPricingProgressRailSpecs
             // Empty text in Quickbase comes back as null.
             Assert.Equal(JsonValueKind.Null, pricing.GetProperty("targetPoNumber").ValueKind);
             Assert.Equal(-5m, pricing.GetProperty("priceChangeFromPrior").GetDecimal());
+            Assert.Equal("PYP - Hawkins Point 1207", pricing.GetProperty("account").GetString());
+            Assert.Equal(812, pricing.GetProperty("relatedTargetPrice").GetInt32());
+            Assert.Equal("MetalX - Delta", pricing.GetProperty("targetConsumerAccount").GetString());
+            Assert.Equal(50.02m, pricing.GetProperty("targetCostOfFreight").GetDecimal());
+            Assert.Equal(25.75m, pricing.GetProperty("targetOfferMargin").GetDecimal());
         }
 
         [Fact]

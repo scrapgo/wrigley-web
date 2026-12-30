@@ -64,6 +64,14 @@ internal readonly struct QuickbaseRecord(JsonElement row)
         }
         : null;
 
+    /// <summary>A "Yes"/"No" text formula as a bool (any case); other text or empty is null.</summary>
+    public bool? YesNo(int fieldId) => Text(fieldId)?.Trim() switch
+    {
+        { } text when text.Equals("Yes", StringComparison.OrdinalIgnoreCase) => true,
+        { } text when text.Equals("No", StringComparison.OrdinalIgnoreCase) => false,
+        _ => null,
+    };
+
     /// <summary>A multi-select text field (array of strings); a single string becomes one item.</summary>
     public IReadOnlyList<string> TextList(int fieldId) => Value(fieldId) is { } value
         ? value.ValueKind switch

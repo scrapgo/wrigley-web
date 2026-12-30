@@ -5,11 +5,8 @@ import {
     Building2,
     ClipboardList,
     DollarSign,
-    MapPin,
-    Phone,
     Ruler,
     Truck,
-    UserRound,
     Package,
     type LucideIcon,
 } from 'lucide-react'
@@ -21,10 +18,12 @@ import { EmptyState } from '../ui/empty-state'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { catalogLabel, useSupplier, useSupplierCatalogs, useSupplierDashboardStats, useSupplierLinkedDispatchRecords, useSupplierConsumerDistances, useSupplierConsumerDistanceFilterOptions } from '../../hooks/useSupplierQueries'
+import { useAccess } from '../../hooks/useAccess'
 import { adminErrorMessage } from '../../lib/admin-errors'
 import type { SupplierTooltipKey } from '../../lib/supplier-tooltips'
 import { InfoTip } from '../ui/info-tip'
 import { FreshnessBadge } from './freshness-badge'
+import { SupplierProfileHeader } from './supplier-profile-header'
 import {
     DetailField,
     SupplierCallNotesHistoryCard,
@@ -37,16 +36,18 @@ import {
     SupplierPrimaryContactCard,
     SupplierTargetPricingCard,
     SupplierYardCapabilitiesCard,
-    SupplierStatusBadges,
 } from './supplier-detail-sections'
+import { SupplierPricingCalculator } from './supplier-pricing-calculator'
 import { SupplierDealsList } from '../deals/supplier-deals-list'
-import { formatCurrency, formatNumber, htmlToText } from '../../lib/supplier-format'
+import { formatCurrency, formatNumber } from '../../lib/supplier-format'
 import { ConsumerDistancesFilters } from './consumer-distances-filters'
 import { ConsumerDistancesTable } from './consumer-distances-table'
 import type { ConsumerDistancesParams } from '../../lib/supplier-api'
 
 export function SupplierDetailPanel({ recordId }: { recordId: number }) {
     const { data, isLoading, isError, error } = useSupplier(recordId)
+    const { can, isOn } = useAccess()
+    const canEditPricing = can('suppliers.edit_all') && isOn('supplier_edit')
     const { data: catalogs } = useSupplierCatalogs()
     const { data: dashboardData } = useSupplierDashboardStats(recordId)
     const { data: dispatchData } = useSupplierLinkedDispatchRecords(recordId)
@@ -174,59 +175,10 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
     }
 
     const { supplier, freshness } = data
-    const location = [supplier.city, supplier.state]
-        .map((part) => htmlToText(part))
-        .filter(Boolean)
-        .join(', ')
-    const address = [supplier.streetAddress, location, supplier.zipCode]
-        .map((part) => htmlToText(part))
-        .filter(Boolean)
-        .join(' · ')
 
     return (
         <div className="space-y-6">
-            <Button variant="ghost" size="sm" asChild className="-ml-2 text-muted-foreground">
-                <Link to="/suppliers">
-                    <ArrowLeft className="h-4 w-4" />
-                    Back to suppliers
-                </Link>
-            </Button>
-
-            {/* Header */}
-            <Card>
-                <CardContent className="flex flex-col gap-4 p-4 sm:p-6 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-xl font-bold text-ink-900">
-                                {htmlToText(supplier.account) || 'Unnamed supplier'}
-                            </h2>
-                            <Badge variant="neutral">Record #{supplier.recordId}</Badge>
-                            <FreshnessBadge freshness={freshness} />
-                            <SupplierStatusBadges recordId={supplier.recordId} />
-                        </div>
-                        <div className="mt-3 flex flex-col gap-1.5 text-sm text-muted-foreground">
-                            {address && (
-                                <span className="inline-flex items-center gap-2">
-                                    <MapPin className="h-4 w-4 shrink-0" />
-                                    {address}
-                                </span>
-                            )}
-                            {supplier.mainContactPhone && (
-                                <span className="inline-flex items-center gap-2">
-                                    <Phone className="h-4 w-4 shrink-0" />
-                                    {htmlToText(supplier.mainContactPhone)}
-                                </span>
-                            )}
-                            {supplier.leadAssignedTo?.name && (
-                                <span className="inline-flex items-center gap-2">
-                                    <UserRound className="h-4 w-4 shrink-0" />
-                                    Assigned to {supplier.leadAssignedTo.name}
-                                </span>
-                            )}
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
+            <SupplierProfileHeader supplier={supplier} freshness={freshness} />
 
             {/* NT Delivered timeframe / UOM selector */}
             <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center">
@@ -371,6 +323,14 @@ export function SupplierDetailPanel({ recordId }: { recordId: number }) {
                                         tooltip="deadFreight"
                                     />
                                 </dl>
+                                {canEditPricing && (
+                                    <div className="mt-5">
+                                        <SupplierPricingCalculator
+                                            recordId={supplier.recordId}
+                                            supplierName={supplier.account ?? 'Supplier'}
+                                        />
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
                         <SupplierTargetPricingCard recordId={supplier.recordId} />

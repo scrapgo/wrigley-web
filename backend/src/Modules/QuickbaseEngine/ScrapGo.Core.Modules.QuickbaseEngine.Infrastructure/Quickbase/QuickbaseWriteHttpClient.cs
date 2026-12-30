@@ -19,15 +19,21 @@ public sealed class QuickbaseWriteHttpClient(HttpClient httpClient) : IQuickbase
         string tableId,
         IReadOnlyList<IReadOnlyDictionary<int, JsonNode?>> rows,
         IReadOnlyList<int> fieldsToReturn,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? mergeFieldId = null)
     {
         // { "to": "br8c2fswd", "data": [ { "34": { "value": 17511 } } ], "fieldsToReturn": [3] }
+        // An update adds "mergeFieldId": 3 and each row's "3".
         var body = new JsonObject
         {
             ["to"] = tableId,
             ["data"] = new JsonArray([.. rows.Select(Row)]),
             ["fieldsToReturn"] = new JsonArray([.. fieldsToReturn.Select(id => (JsonNode)id)]),
         };
+        if (mergeFieldId is { } key)
+        {
+            body["mergeFieldId"] = key;
+        }
 
         HttpResponseMessage response;
         try

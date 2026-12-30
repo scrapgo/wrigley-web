@@ -5,23 +5,28 @@ import {
     CheckCircle2,
     DollarSign,
     LayoutDashboard,
+    Loader2,
     MessageSquare,
     Phone,
     Plus,
     Truck,
+    XCircle,
 } from 'lucide-react'
 
 import { Button } from '../ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card'
 import { Badge } from '../ui/badge'
 import {
-    useSupplier,
+    useSupplierPortal,
     useSupplierDashboardStats,
-    useSupplierLinkedDispatchRecords,
+    useSupplierPortalLinkedDispatchRecords,
     useDispatchStatusFilters,
+    useDealFormOptions,
+    useSubmitDeal,
 } from '../../hooks/useSupplierQueries'
-import type { DropdownOption, PaymentStatus } from '../../lib/supplier-api'
+import type { DropdownOption, PaymentStatus, SubmitDealRequest } from '../../lib/supplier-api'
 import type { SupplierTooltipKey } from '../../lib/supplier-tooltips'
+import { adminErrorMessage } from '../../lib/admin-errors'
 import { InfoTip } from '../ui/info-tip'
 import { formatCurrency, formatDate } from '../../lib/supplier-format'
 
@@ -38,16 +43,18 @@ const TABS = [
 export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
     const [activeTab, setActiveTab] = useState<'dashboard' | 'payments' | 'load-history' | 'submit-deal' | 'request-pickup' | 'messages'>('dashboard')
 
-    const { data: supplierData, isLoading: supplierLoading } = useSupplier(recordId)
+    const { data: supplierData, isLoading: supplierLoading } = useSupplierPortal(recordId)
     const [statuses, setStatuses] = useState<string[]>([])
     // One unfiltered fetch; the status chips filter it client-side so we can
     // show only the statuses this supplier actually has loads in.
-    const { data: dispatchData, isLoading: dispatchLoading } = useSupplierLinkedDispatchRecords(recordId)
+    const { data: dispatchData, isLoading: dispatchLoading } = useSupplierPortalLinkedDispatchRecords(recordId)
     // Totals always come from the shared payment summary (all Delivered loads).
     // The status filter only narrows the load tables below, so the total pay
     // amount can't change with the current selection.
     const { data: stats, isLoading: statsLoading, isError: statsError } = useSupplierDashboardStats(recordId)
     const { data: statusFilters } = useDispatchStatusFilters()
+    const { data: formOptionsData, isLoading: optionsLoading } = useDealFormOptions()
+    const submitDealMutation = useSubmitDeal()
 
     /** A stat card's value: "…" while loading, "—" when the stats couldn't load. */
     const statValue = (format: (loaded: NonNullable<typeof stats>) => string) =>
@@ -77,16 +84,40 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
             prev.includes(value) ? prev.filter((status) => status !== value) : [...prev, value]
         )
 
-    const [dealForm, setDealForm] = useState({
+    const [dealForm, setDealForm] = useState<{
+        materialType: string
+        materialTypeOther: string
+        quantityText: string
+        unit: string
+        packaging: string
+        readyToShipBy: string
+        askingPriceText: string
+        askingPriceUnit: string
+        notes: string
+    }>({
         materialType: '',
-        estimatedQuantity: '',
+        materialTypeOther: '',
+        quantityText: '',
+        unit: '',
         packaging: '',
-        readyToShip: '',
-        askingPrice: '',
-        additionalNotes: '',
+        readyToShipBy: '',
+        askingPriceText: '',
+        askingPriceUnit: '',
+        notes: '',
     })
-    const [dealSubmitting, setDealSubmitting] = useState(false)
     const [dealSubmitSuccess, setDealSubmitSuccess] = useState(false)
+    const [dealSubmitError, setDealSubmitError] = useState<string | null>(null)
+
+    const materialTypes = formOptionsData?.materialTypes.filter((m) => m.available) ?? []
+    const packagings = formOptionsData?.packagings.filter((p) => p.available) ?? []
+    const units = formOptionsData?.units.filter((u) => u.available) ?? []
+
+    const selectedMaterialType = materialTypes.find((m) => m.code === dealForm.materialType)
+    const showOtherMaterial = Boolean(selectedMaterialType?.requiresOtherText)
+
+    const handleDealChange = (field: string, value: string) => {
+        setDealForm((prev) => ({ ...prev, [field]: value }))
+    }
 
     const [pickupForm, setPickupForm] = useState({
         materialForPickup: '',
@@ -101,15 +132,35 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
     const [pickupSubmitting, setPickupSubmitting] = useState(false)
     const [pickupSubmitSuccess, setPickupSubmitSuccess] = useState(false)
 
-    const onSubmitDeal = (e: React.FormEvent) => {
+    const handleSubmitDeal = async (e: React.FormEvent) => {
         e.preventDefault()
-        setDealSubmitting(true)
-        // TODO: Submit to backend when deal submission endpoint exists
-        // Currently no backend endpoint for deal submission
-        setTimeout(() => {
-            setDealSubmitting(false)
+        setDealSubmitError(null)
+        setDealSubmitSuccess(false)
+
+        const idempotencyKey = crypto.randomUUID()
+
+        const request: SubmitDealRequest = {
+            materialType: dealForm.materialType || undefined,
+            materialTypeOther: dealForm.materialTypeOther || undefined,
+            quantityText: dealForm.quantityText || undefined,
+            unit: dealForm.unit || undefined,
+            packaging: dealForm.packaging || undefined,
+            readyToShipBy: dealForm.readyToShipBy || undefined,
+            askingPriceText: dealForm.askingPriceText || undefined,
+            askingPriceUnit: dealForm.askingPriceUnit || undefined,
+            notes: dealForm.notes || undefined,
+        }
+
+        try {
+            await submitDealMutation.mutateAsync({
+                recordId,
+                request,
+                idempotencyKey,
+            })
             setDealSubmitSuccess(true)
-        }, 1500)
+        } catch (error) {
+            setDealSubmitError(adminErrorMessage(error))
+        }
     }
 
     const onSubmitPickup = (e: React.FormEvent) => {
@@ -126,15 +177,6 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
     if (supplierLoading || dispatchLoading) {
         return (
             <div className="space-y-4">
-                <div className="rounded-xl border border-border bg-card p-6">
-                    <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-full bg-muted animate-pulse" />
-                        <div className="flex-1 space-y-2">
-                            <div className="h-4 w-3/4 bg-muted animate-pulse" />
-                            <div className="h-4 w-1/2 bg-muted animate-pulse" />
-                        </div>
-                    </div>
-                </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {[...Array(4)].map((_, i) => (
                         <Card key={i} className="animate-pulse">
@@ -171,47 +213,8 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
         )
     }
 
-    const location = [supplier.city, supplier.state]
-        .map((part) => part)
-        .filter(Boolean)
-        .join(', ')
-    const address = [supplier.streetAddress, location, supplier.zipCode]
-        .map((part) => part)
-        .filter(Boolean)
-        .join(' · ')
-
     return (
         <div className="space-y-4">
-            {/* Supplier portal header */}
-            <Card className="bg-brand-600 text-white">
-                <CardContent className="p-6 sm:p-8">
-                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                        <div className="flex flex-col gap-1">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-brand-100">
-                                Supplier Portal
-                            </p>
-                            <h2 className="text-xl font-bold text-white sm:text-2xl">
-                                {supplier.account || 'Unnamed supplier'}
-                            </h2>
-                            <p className="text-sm text-brand-100/90">
-                                Branch #{supplier.recordId} — {address || 'Apopka, FL'} · Connected
-                            </p>
-                        </div>
-                        <div className="flex flex-col items-end gap-2 sm:items-start">
-                            <div className="flex items-end gap-1">
-                                <span className="text-2xl font-bold text-white">
-                                    {currentOffer}
-                                </span>
-                                <span className="text-sm font-medium text-brand-100">/ NT</span>
-                            </div>
-                            <p className="text-xs text-brand-100/80 leading-none">
-                                {[supplier.paymentTerms ?? 'Standard terms', offerHint].filter(Boolean).join(' · ')}
-                            </p>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-
             {/* Navigation tabs */}
             <div className="flex gap-1 overflow-x-auto pb-2">
                 {TABS.map((tab) => {
@@ -254,15 +257,15 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                                         : 'Loading…'
                             }
                             icon={DollarSign}
-                            tone="bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                            tone="bg-brand-50 text-brand-700 border-brand-100"
                         />
                         <StatCard
                             title="Pending Payment"
-                        tooltip="pendingPayment"
+                            tooltip="pendingPayment"
                             value={statValue((s) => formatCurrency(s.pendingPaymentAmount))}
                             subtitle={pendingSubtitle}
                             icon={Calendar}
-                            tone="bg-amber-500/10 text-amber-500 border-amber-500/20"
+                            tone="bg-amber-50 text-amber-700 border-amber-100"
                         />
                         <StatCard
                             title="Loads (Last 90 Days)"
@@ -298,7 +301,7 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                             value={currentOffer}
                             subtitle={offerHint ?? supplier.paymentTerms ?? 'Standard terms'}
                             icon={Building2}
-                            tone="bg-brand-500/10 text-brand-500 border-brand-500/20"
+                            tone="bg-brand-50 text-brand-700 border-brand-100"
                         />
                     </div>
 
@@ -367,14 +370,14 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                             <CardContent className="space-y-4">
                                 <div className="flex items-center gap-3">
                                     <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-brand-600 font-bold text-sm">
-                                        {supplier.leadAssignedTo?.name?.charAt(0) || 'J'}
+                                        {supplier.scrapGoRep?.name?.charAt(0) || 'J'}
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <p className="text-sm font-semibold text-ink-900">
-                                            {supplier.leadAssignedTo?.name || 'ScrapGo Rep'}
+                                            {supplier.scrapGoRep?.name || 'ScrapGo Rep'}
                                         </p>
                                         <p className="text-xs text-muted-foreground">
-                                            {supplier.leadAssignedTo?.email || supplier.mainEmail || '—'}
+                                            {supplier.scrapGoRep?.email || '—'}
                                         </p>
                                     </div>
                                 </div>
@@ -418,7 +421,7 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                                     : 'Loading…'
                         }
                         icon={DollarSign}
-                        tone="bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                        tone="bg-brand-50 text-brand-700 border-brand-100"
                     />
                     <StatCard
                         title="Pending Payment"
@@ -426,7 +429,7 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                         value={statValue((s) => formatCurrency(s.pendingPaymentAmount))}
                         subtitle={pendingSubtitle}
                         icon={Calendar}
-                        tone="bg-amber-500/10 text-amber-500 border-amber-500/20"
+                        tone="bg-amber-50 text-amber-700 border-amber-100"
                     />
                     <StatCard
                         title="Last Payment"
@@ -440,7 +443,7 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                                     : 'No delivered loads'
                         }
                         icon={Truck}
-                        tone="bg-brand-500/10 text-brand-500 border-brand-500/20"
+                        tone="bg-brand-50 text-brand-700 border-brand-100"
                     />
                     <StatCard
                         title="Payment Terms"
@@ -454,7 +457,7 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                                     : 'Loading…'
                         }
                         icon={Building2}
-                        tone="bg-brand-500/10 text-brand-500 border-brand-500/20"
+                        tone="bg-brand-50 text-brand-700 border-brand-100"
                     />
                 </div>
             )}
@@ -464,12 +467,12 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                 <Card>
                     <CardHeader className="flex flex-row items-center justify-between space-y-0">
                         <div>
-                                <CardTitle className="text-base font-semibold">Payment History</CardTitle>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <StatusFilterRow options={statusOptions} selected={statuses} onToggle={toggleStatus} />
-                            <div className="overflow-x-auto">
+                            <CardTitle className="text-base font-semibold">Payment History</CardTitle>
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        <StatusFilterRow options={statusOptions} selected={statuses} onToggle={toggleStatus} />
+                        <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b border-border text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -538,13 +541,13 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                         <div>
                             <CardTitle className="text-base font-semibold">Load History</CardTitle>
                             <p className="mt-1 text-xs text-muted-foreground">
-                                    All loads delivered by {supplier.account || 'this supplier'}.
-                                </p>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <StatusFilterRow options={statusOptions} selected={statuses} onToggle={toggleStatus} />
-                            <div className="overflow-x-auto">
+                                All loads delivered by {supplier.account || 'this supplier'}.
+                            </p>
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        <StatusFilterRow options={statusOptions} selected={statuses} onToggle={toggleStatus} />
+                        <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b border-border text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -622,111 +625,191 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                         </div>
                     </CardHeader>
                     <CardContent>
-                        <form onSubmit={onSubmitDeal} className="space-y-4">
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div className="space-y-2">
-                                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                        Material Type
-                                    </label>
-                                    <select
-                                        value={dealForm.materialType}
-                                        onChange={(e) => setDealForm((prev) => ({ ...prev, materialType: e.target.value }))}
-                                        className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
-                                    >
-                                        <option value="">Select material type</option>
-                                        <option value="Crushed Cars w/o Motors">Crushed Cars w/o Motors</option>
-                                        <option value="HMS 80:20">HMS 80:20</option>
-                                        <option value="Aluminum Wheels">Aluminum Wheels</option>
-                                        <option value="Copper #2">Copper #2</option>
-                                        <option value="Yellow Brass">Yellow Brass</option>
-                                        <option value="Shredded">Shredded</option>
-                                    </select>
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                        Estimated Quantity
-                                    </label>
-                                    <input
-                                        type="text"
-                                        value={dealForm.estimatedQuantity}
-                                        onChange={(e) => setDealForm((prev) => ({ ...prev, estimatedQuantity: e.target.value }))}
-                                        placeholder="e.g. 20 NT or 40,000 lbs"
-                                        className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                        Packaging
-                                    </label>
-                                    <select
-                                        value={dealForm.packaging}
-                                        onChange={(e) => setDealForm((prev) => ({ ...prev, packaging: e.target.value }))}
-                                        className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
-                                    >
-                                        <option value="">Select packaging</option>
-                                        <option value="Crushed / Flattened">Crushed / Flattened</option>
-                                        <option value="Loose">Loose</option>
-                                        <option value="Baled">Baled</option>
-                                        <option value="Gaylord Boxes">Gaylord Boxes</option>
-                                    </select>
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                        Ready to Ship By
-                                    </label>
-                                    <input
-                                        type="date"
-                                        value={dealForm.readyToShip}
-                                        onChange={(e) => setDealForm((prev) => ({ ...prev, readyToShip: e.target.value }))}
-                                        className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
-                                    />
-                                </div>
+                        {optionsLoading ? (
+                            <div className="flex items-center justify-center py-8">
+                                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                <span className="ml-2 text-sm text-muted-foreground">Loading deal options…</span>
                             </div>
-                            <div className="space-y-2">
-                                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                    Your Asking Price (Optional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={dealForm.askingPrice}
-                                    onChange={(e) => setDealForm((prev) => ({ ...prev, askingPrice: e.target.value }))}
-                                    placeholder="e.g. $195/NT"
-                                    className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
-                                />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                                    Additional Notes
-                                </label>
-                                <textarea
-                                    value={dealForm.additionalNotes}
-                                    onChange={(e) => setDealForm((prev) => ({ ...prev, additionalNotes: e.target.value }))}
-                                    placeholder="Condition, access details, any special handling requirements..."
-                                    rows={3}
-                                    className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
-                                />
-                            </div>
-                            <Button
-                                type="submit"
-                                disabled={dealSubmitting}
-                                className="w-full bg-brand-600 text-white hover:bg-brand-500 disabled:bg-brand-600/50"
-                            >
-                                {dealSubmitting ? 'Submitting...' : 'Submit Deal Opportunity'}
-                            </Button>
-                            {dealSubmitSuccess && (
-                                <div className="mt-4 p-3 rounded-lg bg-emerald-50 border border-emerald-100">
-                                    <div className="flex items-start gap-2">
-                                        <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5" />
-                                        <div>
-                                            <p className="text-sm font-medium text-emerald-800">Deal opportunity submitted</p>
-                                            <p className="text-xs text-emerald-600">
-                                                Our team will review your submission and get back to you with a competitive offer.
-                                            </p>
-                                        </div>
+                        ) : (
+                            <form onSubmit={handleSubmitDeal} className="space-y-4">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                            Material Type
+                                        </label>
+                                        <select
+                                            value={dealForm.materialType}
+                                            onChange={(e) => handleDealChange('materialType', e.target.value)}
+                                            className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                        >
+                                            <option value="">Select material type</option>
+                                            {materialTypes.map((m) => (
+                                                <option key={m.code} value={m.code} disabled={!m.available}>
+                                                    {m.label} {!m.available && ' (unavailable)'}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {showOtherMaterial && (
+                                            <div className="space-y-1 mt-2">
+                                                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                                    Material Description
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={dealForm.materialTypeOther}
+                                                    onChange={(e) => handleDealChange('materialTypeOther', e.target.value)}
+                                                    placeholder="Describe the material (e.g., 'Cast Iron Engine Blocks')"
+                                                    className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                                />
+                                                <p className="text-xs text-muted-foreground">
+                                                    Required when selecting "Other" as the material type.
+                                                </p>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                            Quantity
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={dealForm.quantityText}
+                                            onChange={(e) => handleDealChange('quantityText', e.target.value)}
+                                            placeholder="e.g. 20 NT or 40,000 lbs"
+                                            className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                            Unit
+                                        </label>
+                                        <select
+                                            value={dealForm.unit}
+                                            onChange={(e) => handleDealChange('unit', e.target.value)}
+                                            className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                        >
+                                            <option value="">Auto-detected from quantity</option>
+                                            {units.map((u) => (
+                                                <option key={u.code} value={u.code} disabled={!u.available}>
+                                                    {u.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <p className="text-xs text-muted-foreground">
+                                            Optional: will be auto-detected from quantity text.
+                                        </p>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                            Packaging
+                                        </label>
+                                        <select
+                                            value={dealForm.packaging}
+                                            onChange={(e) => handleDealChange('packaging', e.target.value)}
+                                            className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                        >
+                                            <option value="">Select packaging</option>
+                                            {packagings.map((p) => (
+                                                <option key={p.code} value={p.code} disabled={!p.available}>
+                                                    {p.label} {!p.available && ' (unavailable)'}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                            Ready to Ship By
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={dealForm.readyToShipBy}
+                                            onChange={(e) => handleDealChange('readyToShipBy', e.target.value)}
+                                            min={new Date().toISOString().split('T')[0]}
+                                            className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                        />
                                     </div>
                                 </div>
-                            )}
-                        </form>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                        Your Asking Price (Optional)
+                                    </label>
+                                    <div className="flex items-end gap-2">
+                                        <input
+                                            type="text"
+                                            value={dealForm.askingPriceText}
+                                            onChange={(e) => handleDealChange('askingPriceText', e.target.value)}
+                                            placeholder="e.g. $195/NT"
+                                            className="flex-1 h-10 rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                        />
+                                        <select
+                                            value={dealForm.askingPriceUnit}
+                                            onChange={(e) => handleDealChange('askingPriceUnit', e.target.value)}
+                                            className="h-10 w-32 rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                        >
+                                            <option value="">Auto-detected</option>
+                                            {units.map((u) => (
+                                                <option key={u.code} value={u.code} disabled={!u.available}>
+                                                    {u.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Optional: enter price with unit (e.g., "$195/NT").
+                                    </p>
+                                </div>
+                                <div className="space-y-2">
+                                    <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                        Additional Notes
+                                    </label>
+                                    <textarea
+                                        value={dealForm.notes}
+                                        onChange={(e) => handleDealChange('notes', e.target.value)}
+                                        placeholder="Condition, access details, any special handling requirements..."
+                                        rows={3}
+                                        className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-ink-900 focus:ring-2 focus:ring-brand-500"
+                                    />
+                                </div>
+                                <Button
+                                    type="submit"
+                                    disabled={submitDealMutation.isPending}
+                                    className="w-full bg-brand-600 text-white hover:bg-brand-500 disabled:bg-brand-600/50"
+                                >
+                                    {submitDealMutation.isPending ? (
+                                        <>
+                                            <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                            Submitting…
+                                        </>
+                                    ) : (
+                                        'Submit Deal Opportunity'
+                                    )}
+                                </Button>
+                                {dealSubmitSuccess && (
+                                    <div className="mt-4 p-3 rounded-lg bg-brand-50 border border-brand-100">
+                                        <div className="flex items-start gap-2">
+                                            <CheckCircle2 className="h-4 w-4 text-brand-600 mt-0.5" />
+                                            <div>
+                                                <p className="text-sm font-medium text-brand-800">Deal opportunity submitted</p>
+                                                <p className="text-xs text-brand-600">
+                                                    Our team will review your submission and get back to you with a competitive offer.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                                {dealSubmitError && (
+                                    <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-100">
+                                        <div className="flex items-start gap-2">
+                                            <XCircle className="h-4 w-4 text-red-600 mt-0.5" />
+                                            <div>
+                                                <p className="text-sm font-medium text-red-800">Failed to submit deal</p>
+                                                <p className="text-xs text-red-600">{dealSubmitError}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </form>
+                        )}
                     </CardContent>
                 </Card>
             )}
@@ -863,12 +946,12 @@ export function SupplierDashboardPanel({ recordId }: { recordId: number }) {
                                 {pickupSubmitting ? 'Submitting...' : 'Submit Pickup Request'}
                             </Button>
                             {pickupSubmitSuccess && (
-                                <div className="mt-4 p-3 rounded-lg bg-emerald-50 border border-emerald-100">
+                                <div className="mt-4 p-3 rounded-lg bg-brand-50 border border-brand-100">
                                     <div className="flex items-start gap-2">
-                                        <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5" />
+                                        <CheckCircle2 className="h-4 w-4 text-brand-600 mt-0.5" />
                                         <div>
-                                            <p className="text-sm font-medium text-emerald-800">Pickup request submitted</p>
-                                            <p className="text-xs text-emerald-600">
+                                            <p className="text-sm font-medium text-brand-800">Pickup request submitted</p>
+                                            <p className="text-xs text-brand-600">
                                                 A rep will confirm availability within 24 hours.
                                             </p>
                                         </div>

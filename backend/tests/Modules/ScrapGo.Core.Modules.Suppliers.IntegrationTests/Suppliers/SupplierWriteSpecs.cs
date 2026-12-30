@@ -212,7 +212,7 @@ public class SupplierWriteSpecs
     public class Given_an_external_editor_of_linked_suppliers(SuppliersSpecFixture fixture) : IClassFixture<SuppliersSpecFixture>
     {
         [Fact]
-        public async Task Updates_a_linked_supplier()
+        public async Task Cannot_update_internal_target_pricing_for_a_linked_supplier()
         {
             Reset(fixture);
             var token = await fixture.SeedExternalSupplierEditorAsync(17511);
@@ -220,19 +220,20 @@ public class SupplierWriteSpecs
             var response = await SendAsync(fixture, HttpMethod.Put, "/api/suppliers/17511/target-pricing-progress-rail", token,
                 new { targetOffer = 185, targetUom = "NT" });
 
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Single(fixture.Writer.Updates);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Empty(fixture.Quickbase.Queries);
+            Assert.Empty(fixture.Writer.Updates);
         }
 
         [Fact]
-        public async Task Another_supplier_is_a_404_before_quickbase_is_asked()
+        public async Task Cannot_update_internal_supplier_fields_for_a_linked_supplier()
         {
             Reset(fixture);
             var token = await fixture.SeedExternalSupplierEditorAsync(17511);
 
-            var response = await SendAsync(fixture, HttpMethod.Put, "/api/suppliers/9583", token, Supplier());
+            var response = await SendAsync(fixture, HttpMethod.Put, "/api/suppliers/17511", token, Supplier());
 
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Empty(fixture.Quickbase.Queries);
             Assert.Empty(fixture.Writer.Updates);
         }

@@ -151,7 +151,7 @@ public class ReadingSuppliers
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var query = fixture.Quickbase.Queries.Last();
             Assert.Equal("bqrcgnatz", query.TableId);
-            AssertSelectsEveryDetailField(query.Select);
+            Assert.Equal([3, 8, 10, 11, 116], query.Select);
             Assert.Equal("{8.XEX.''}", query.Where);
             var sort = Assert.Single(query.SortBy!);
             Assert.Equal(8, sort.FieldId);
@@ -168,9 +168,8 @@ public class ReadingSuppliers
             Assert.Equal("\"Cash For Junk Cars\" Michael's Auto & Towing", items[1].GetProperty("account").GetString());
         }
 
-        // Each row carries every detail field, so the frontend picks the columns it shows.
         [Fact]
-        public async Task List_items_are_full_supplier_records()
+        public async Task List_items_are_safe_supplier_summaries()
         {
             var token = await fixture.SeedSupplierReaderAsync();
             fixture.Quickbase.RespondWith(SupplierResponses.FirstClassAutoSalvage);
@@ -183,10 +182,10 @@ public class ReadingSuppliers
             Assert.Equal("1st Class Auto Salvage", item.GetProperty("account").GetString());
             Assert.Equal("Apopka", item.GetProperty("city").GetString());
             Assert.Equal("FL", item.GetProperty("state").GetString());
-            Assert.Equal("Net 5", item.GetProperty("paymentTerms").GetString());
-            Assert.Equal("john@scrapgo.com", item.GetProperty("leadAssignedTo").GetProperty("email").GetString());
-            Assert.Equal(67, item.GetProperty("relevantConsumerDistances").GetInt32());
-            Assert.True(item.TryGetProperty("deadFreight", out _));
+            Assert.True(item.TryGetProperty("totalActivities", out _));
+            Assert.False(item.TryGetProperty("targetConsumerPrice", out _));
+            Assert.False(item.TryGetProperty("targetPricing", out _));
+            Assert.False(item.TryGetProperty("settlement", out _));
         }
 
         [Fact]
@@ -233,7 +232,7 @@ public class ReadingSuppliers
     }
 
     /// <summary>
-    /// The detail and list queries: the original fields first, in their order, then the
+    /// The detail query: the original fields first, in their order, then the
     /// rest of the table, each field once, and none of the fields left out on purpose.
     /// </summary>
     private static void AssertSelectsEveryDetailField(IReadOnlyList<int>? select)

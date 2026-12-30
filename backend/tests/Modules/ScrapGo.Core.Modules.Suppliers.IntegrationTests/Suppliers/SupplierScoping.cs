@@ -6,8 +6,14 @@ namespace ScrapGo.Core.Modules.Suppliers.IntegrationTests.Suppliers;
 
 public class SupplierScoping
 {
-    /// <summary>Every per-supplier route: the record and each sub-resource.</summary>
+    /// <summary>Per-supplier routes that external users may read within their scope.</summary>
     public static TheoryData<string> SupplierRoutes =>
+    [
+        "/dashboard-stats",
+        "/deals",
+    ];
+
+    public static TheoryData<string> InternalOnlySupplierRoutes =>
     [
         "",
         "/target-pricing-progress-rail",
@@ -15,6 +21,8 @@ public class SupplierScoping
         "/contacts",
         "/call-notes-history",
         "/linked-its-dispatch-records",
+        "/consumer-distances",
+        "/consumer-distances/filter-options",
         "/yard-capabilities",
         "/other-prospect-information",
         "/call-prospect-status",
@@ -61,15 +69,84 @@ public class SupplierScoping
         }
 
         [Fact]
+        public async Task The_list_contains_only_safe_summary_fields()
+        {
+            var token = await fixture.SeedExternalSupplierUserAsync(17511);
+            fixture.Quickbase.RespondWith(SupplierResponses.NameList);
+
+            var response = await fixture.SendAsync(HttpMethod.Get, SuppliersSpecFixture.SuppliersPath(), token);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var item = (await response.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("items")[0];
+            Assert.True(item.TryGetProperty("account", out _));
+            Assert.False(item.TryGetProperty("paymentTerms", out _));
+            Assert.False(item.TryGetProperty("targetPricing", out _));
+            Assert.False(item.TryGetProperty("leadAssignedTo", out _));
+        }
+
+        [Fact]
         public async Task A_linked_supplier_can_be_read()
         {
             var token = await fixture.SeedExternalSupplierUserAsync(17511, 9583);
             fixture.Quickbase.RespondWith(SupplierResponses.FirstClassAutoSalvage);
 
-            var response = await fixture.SendAsync(HttpMethod.Get, SuppliersSpecFixture.SuppliersPath("/17511"), token);
+            var response = await fixture.SendAsync(HttpMethod.Get, "/api/suppliers/portal/17511", token);
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal("{3.EX.'17511'}", fixture.Quickbase.Queries.Last().Where);
+            var supplier = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("supplier");
+            Assert.Equal("1st Class Auto Salvage", supplier.GetProperty("account").GetString());
+            Assert.Equal("john@scrapgo.com", supplier.GetProperty("scrapGoRep").GetProperty("email").GetString());
+            Assert.False(supplier.TryGetProperty("targetConsumerPrice", out _));
+            Assert.False(supplier.TryGetProperty("targetPricing", out _));
+            Assert.False(supplier.TryGetProperty("lead", out _));
+        }
+
+        [Fact]
+        public async Task Dispatch_history_contains_only_portal_safe_fields()
+        {
+            var token = await fixture.SeedExternalSupplierUserAsync(17511);
+            fixture.Quickbase.RespondWith(SupplierResponses.Load54727);
+
+            var response = await fixture.SendAsync(
+                HttpMethod.Get, "/api/suppliers/portal/17511/linked-its-dispatch-records", token);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var load = (await response.Content.ReadFromJsonAsync<JsonElement>())
+                .GetProperty("dispatchRecords")[0];
+            Assert.Equal(3804m, load.GetProperty("paymentAmount").GetDecimal());
+            Assert.False(load.TryGetProperty("salePrice", out _));
+            Assert.False(load.TryGetProperty("buyPrice", out _));
+            Assert.False(load.TryGetProperty("grossProfit", out _));
+            Assert.False(load.TryGetProperty("totalCommissions", out _));
+        }
+
+        [Fact]
+        public async Task Cannot_read_the_internal_supplier_details_route()
+        {
+            var token = await fixture.SeedExternalSupplierUserAsync(17511);
+            var before = fixture.Quickbase.Queries.Count;
+
+            var response = await fixture.SendAsync(HttpMethod.Get, SuppliersSpecFixture.SuppliersPath("/17511"), token);
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal("missing_permission", await IdentitySpecFixture.ReadProblemReasonAsync(response));
+            Assert.Equal(before, fixture.Quickbase.Queries.Count);
+        }
+
+        [Theory]
+        [MemberData(nameof(InternalOnlySupplierRoutes), MemberType = typeof(SupplierScoping))]
+        public async Task Internal_supplier_subresources_are_forbidden(string route)
+        {
+            var token = await fixture.SeedExternalSupplierUserAsync(17511);
+            var before = fixture.Quickbase.Queries.Count;
+
+            var response = await fixture.SendAsync(HttpMethod.Get, SuppliersSpecFixture.SuppliersPath($"/17511{route}"), token);
+
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            Assert.Equal("missing_permission", await IdentitySpecFixture.ReadProblemReasonAsync(response));
+            Assert.Equal(before, fixture.Quickbase.Queries.Count);
         }
 
         // Sad paths, kept separate.
@@ -113,7 +190,7 @@ public class SupplierScoping
         {
             var token = await fixture.SeedExternalSupplierUserAsync();
 
-            var response = await fixture.SendAsync(HttpMethod.Get, SuppliersSpecFixture.SuppliersPath("/17511"), token);
+            var response = await fixture.SendAsync(HttpMethod.Get, "/api/suppliers/portal/17511", token);
 
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }

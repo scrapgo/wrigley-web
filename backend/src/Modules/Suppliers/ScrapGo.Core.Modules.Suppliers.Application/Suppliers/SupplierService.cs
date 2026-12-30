@@ -411,7 +411,18 @@ public sealed class SupplierService(
         {
             var page = await source.ListAsync(search, skip, top, scope.IsAll ? null : scope.RecordIds, cancellationToken);
             return new(SupplierOutcome.Success, new SupplierListResponse(
-                page.Value.Items, skip, top, page.Value.TotalRecords, page.Freshness));
+                page.Value.Items
+                    .Select(supplier => new SupplierListItemDto(
+                        supplier.RecordId,
+                        supplier.Account,
+                        supplier.City,
+                        supplier.State,
+                        supplier.TotalActivities))
+                    .ToArray(),
+                skip,
+                top,
+                page.Value.TotalRecords,
+                page.Freshness));
         }
         catch (SupplierSourceUnavailableException ex)
         {

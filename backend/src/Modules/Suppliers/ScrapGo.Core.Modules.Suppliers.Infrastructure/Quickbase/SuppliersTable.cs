@@ -431,8 +431,8 @@ public static class SuppliersTable
         }.SelectMany(fields => fields).Distinct(),
     ];
 
-    /// <summary>The list's fields: every detail field, so the frontend picks the columns it shows.</summary>
-    public static readonly IReadOnlyList<int> ListFields = DetailFields;
+    /// <summary>The list's safe summary fields; internal detail fields are fetched only by record ID.</summary>
+    public static readonly IReadOnlyList<int> ListFields = [RecordId, Account, City, State, TotalActivities];
 
     /// <summary>
     /// <c>{3.EX.'17511'}</c>: exactly this record.

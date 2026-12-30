@@ -520,14 +520,14 @@ public class ConsumerDistancesSpecs
     public class Given_an_external_supplier_user(SuppliersSpecFixture fixture) : IClassFixture<SuppliersSpecFixture>
     {
         [Fact]
-        public async Task A_supplier_outside_their_scope_is_four_hundred_four_without_a_query()
+        public async Task External_users_cannot_read_internal_consumer_distances()
         {
             var token = await fixture.SeedExternalSupplierUserAsync(9583);
             var before = fixture.Quickbase.Queries.Count;
 
             var response = await fixture.SendAsync(HttpMethod.Get, SuppliersSpecFixture.SuppliersPath(Path), token);
 
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             Assert.Equal(before, fixture.Quickbase.Queries.Count);
         }
     }

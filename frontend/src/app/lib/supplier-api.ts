@@ -4,9 +4,7 @@
 // token and throws `ApiError` (with the backend's ProblemDetails `reason`) on
 // failure. This module holds no React state — see `useSupplierQueries` for hooks.
 //
-// The backend Suppliers module is read-only today. Every route needs
-// `suppliers.view_all` (every supplier) or `suppliers.view_own` (only the
-// caller's linked suppliers; anything else is 404).
+// Supplier reads are split into internal detail routes and scoped portal routes.
 
 import { apiClient } from './api-client'
 
@@ -295,9 +293,16 @@ export interface DataFreshness {
     fetchedAt: string
 }
 
+export interface SupplierListItem {
+    recordId: number
+    account: string | null
+    city: string | null
+    state: string | null
+    totalActivities: number | null
+}
+
 export interface SupplierListResponse {
-    /** Full supplier records, the same as the detail endpoint's: pick the columns to show. */
-    items: SupplierDetail[]
+    items: SupplierListItem[]
     skip: number
     top: number
     totalRecords: number
@@ -306,6 +311,22 @@ export interface SupplierListResponse {
 
 export interface SupplierResponse {
     supplier: SupplierDetail
+    freshness: DataFreshness
+}
+
+export interface SupplierPortalSupplier {
+    recordId: number
+    account: string | null
+    streetAddress: string | null
+    city: string | null
+    state: string | null
+    zipCode: string | null
+    paymentTerms: string | null
+    scrapGoRep: Pick<SupplierUser, 'email' | 'name'> | null
+}
+
+export interface SupplierPortalResponse {
+    supplier: SupplierPortalSupplier
     freshness: DataFreshness
 }
 
@@ -605,6 +626,29 @@ export interface SupplierDispatchRecordsResponse {
     freshness: DataFreshness
 }
 
+export interface SupplierPortalDispatchRecord {
+    recordId: number
+    loadNumber: string | null
+    consumer: string | null
+    material: string | null
+    weight: number | null
+    shipDate: string | null
+    deliveryDate: string | null
+    status: string | null
+    scaleTicketNumber: string | null
+    shipperPoNumbers: string | null
+    equipmentType: string | null
+    paymentAmount: number | null
+    paymentDate: string | null
+    paymentStatus: PaymentStatus | null
+}
+
+export interface SupplierPortalDispatchRecordsResponse {
+    supplierRecordId: number
+    dispatchRecords: SupplierPortalDispatchRecord[]
+    freshness: DataFreshness
+}
+
 /**
  * The supplier Dashboard's stats, worked out from its delivered ITS Dispatch loads.
  * Sums are 0 when no load qualifies; the nullable values are null when there's no
@@ -706,6 +750,11 @@ export function getSupplier(recordId: number): Promise<SupplierResponse> {
     return apiClient.fetchWithAuth<SupplierResponse>(`/api/suppliers/${recordId}`)
 }
 
+/** One supplier's allowlisted fields for the linked-supplier portal. */
+export function getSupplierPortal(recordId: number): Promise<SupplierPortalResponse> {
+    return apiClient.fetchWithAuth<SupplierPortalResponse>(`/api/suppliers/portal/${recordId}`)
+}
+
 /** A supplier's call and prospect status. */
 export function getSupplierCallProspectStatus(
     recordId: number
@@ -774,6 +823,20 @@ export function getSupplierLinkedDispatchRecords(
 
     return apiClient.fetchWithAuth<SupplierDispatchRecordsResponse>(
         `/api/suppliers/${recordId}/linked-its-dispatch-records${query ? `?${query}` : ''}`
+    )
+}
+
+/** The portal's load and payment fields; excludes internal cost and margin data. */
+export function getSupplierPortalDispatchRecords(
+    recordId: number,
+    statuses?: readonly string[]
+): Promise<SupplierPortalDispatchRecordsResponse> {
+    const params = new URLSearchParams()
+    for (const status of statuses ?? []) params.append('status', status)
+    const query = params.toString()
+
+    return apiClient.fetchWithAuth<SupplierPortalDispatchRecordsResponse>(
+        `/api/suppliers/portal/${recordId}/linked-its-dispatch-records${query ? `?${query}` : ''}`
     )
 }
 

@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 
 import {
     getSupplier,
+    getSupplierPortal,
     getSupplierCallNotesHistory,
     getSupplierCallProspectStatus,
     getSupplierContacts,
@@ -10,9 +11,11 @@ import {
     getSupplierDashboardStats,
     getSupplierInStockItems,
     getSupplierLinkedDispatchRecords,
+    getSupplierPortalDispatchRecords,
     getSupplierOtherProspectInformation,
     getSupplierTargetPricingProgressRail,
     getSupplierYardCapabilities,
+    updateSupplierTargetPricingProgressRail,
     listDeadFreight,
     listDispatchStatuses,
     listDispatchStatusFilters,
@@ -34,6 +37,7 @@ import {
     type SubmitDealRequest,
     type DealListParams,
     type SupplierDealListParams,
+    type SupplierTargetPricingProgressRailInput,
 } from '../lib/supplier-api'
 
 /* -------------------------------------------------------------------------- */
@@ -44,6 +48,7 @@ export const supplierKeys = {
     list: (search: string, skip: number, top: number) =>
         ['suppliers', 'list', search, skip, top] as const,
     detail: (recordId: number) => ['suppliers', 'detail', recordId] as const,
+    portalDetail: (recordId: number) => ['suppliers', 'portal', recordId] as const,
     callProspectStatus: (recordId: number) =>
         ['suppliers', 'detail', recordId, 'call-prospect-status'] as const,
     yardCapabilities: (recordId: number) =>
@@ -57,6 +62,8 @@ export const supplierKeys = {
         ['suppliers', 'detail', recordId, 'call-notes-history'] as const,
     dispatchRecords: (recordId: number, statuses?: readonly string[]) =>
         ['suppliers', 'detail', recordId, 'linked-its-dispatch-records', statuses ?? null] as const,
+    portalDispatchRecords: (recordId: number, statuses?: readonly string[]) =>
+        ['suppliers', 'portal', recordId, 'linked-its-dispatch-records', statuses ?? null] as const,
     dashboardStats: (recordId: number, statuses?: readonly string[]) =>
         ['suppliers', 'detail', recordId, 'dashboard-stats', statuses ?? null] as const,
     otherProspectInformation: (recordId: number) =>
@@ -91,6 +98,15 @@ export function useSupplier(recordId: number) {
     return useQuery({
         queryKey: supplierKeys.detail(recordId),
         queryFn: () => getSupplier(recordId),
+        enabled: recordId > 0,
+    })
+}
+
+/** The allowlisted supplier profile for a linked-supplier portal. */
+export function useSupplierPortal(recordId: number) {
+    return useQuery({
+        queryKey: supplierKeys.portalDetail(recordId),
+        queryFn: () => getSupplierPortal(recordId),
         enabled: recordId > 0,
     })
 }
@@ -154,6 +170,15 @@ export function useSupplierLinkedDispatchRecords(recordId: number, statuses?: re
     return useQuery({
         queryKey: supplierKeys.dispatchRecords(recordId, statuses),
         queryFn: () => getSupplierLinkedDispatchRecords(recordId, statuses),
+        enabled: recordId > 0,
+    })
+}
+
+/** A supplier's portal-safe load and payment history. */
+export function useSupplierPortalLinkedDispatchRecords(recordId: number, statuses?: readonly string[]) {
+    return useQuery({
+        queryKey: supplierKeys.portalDispatchRecords(recordId, statuses),
+        queryFn: () => getSupplierPortalDispatchRecords(recordId, statuses),
         enabled: recordId > 0,
     })
 }
@@ -323,6 +348,22 @@ export function useSubmitDeal() {
         onSuccess: (_response, { recordId }) => Promise.all([
             queryClient.invalidateQueries({ queryKey: supplierKeys.supplierDeals(recordId) }),
             queryClient.invalidateQueries({ queryKey: ['suppliers', 'deals', 'list'] }),
+        ]),
+    })
+}
+
+/** Update a supplier's Target Pricing — Progress Rail, then refresh its read query. */
+export function useUpdateSupplierTargetPricingProgressRail() {
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: ({ recordId, request }: {
+            recordId: number
+            request: SupplierTargetPricingProgressRailInput
+        }) => updateSupplierTargetPricingProgressRail(recordId, request),
+        onSuccess: (_response, { recordId }) => Promise.all([
+            queryClient.invalidateQueries({ queryKey: supplierKeys.targetPricing(recordId) }),
+            queryClient.invalidateQueries({ queryKey: supplierKeys.detail(recordId) }),
         ]),
     })
 }

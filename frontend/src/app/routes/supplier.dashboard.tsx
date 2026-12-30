@@ -4,7 +4,6 @@ import { useEffect } from 'react'
 import { AppShell } from '../components/app-shell'
 import { RequirePermission } from '../components/access'
 import { useSuppliers } from '../hooks/useSupplierQueries'
-import { useAuth } from '../hooks/useAuth'
 
 export const Route = createFileRoute('/supplier/dashboard')({
     component: () => (
@@ -21,7 +20,6 @@ export const Route = createFileRoute('/supplier/dashboard')({
 })
 
 function SupplierDashboardLanding() {
-    const { me } = useAuth()
     const navigate = useNavigate()
     const { data, isLoading } = useSuppliers('', 0, 100)
 
@@ -30,23 +28,16 @@ function SupplierDashboardLanding() {
             return
         }
 
-        const user = me?.user
-        const isExternal = user?.userType === 'External'
         const suppliers = data.items
 
-        if (suppliers.length === 0) {
-            navigate({ to: '/suppliers' })
-            return
-        }
-
-        if (isExternal || suppliers.length === 1) {
-            // External users see only their linked suppliers; internal users with one supplier go straight there.
+        if (suppliers.length === 1) {
+            // Users with one supplier can go directly to its portal.
             navigate({ to: `/supplier/dashboard/${suppliers[0].recordId}` })
         } else {
-            // Internal users with multiple suppliers: go to the suppliers list to pick one.
+            // Multiple linked suppliers need an explicit selection, for internal and external users.
             navigate({ to: '/suppliers' })
         }
-    }, [data, isLoading, me, navigate])
+    }, [data, isLoading, navigate])
 
     return (
         <AppShell

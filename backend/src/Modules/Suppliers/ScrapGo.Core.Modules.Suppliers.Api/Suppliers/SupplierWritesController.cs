@@ -50,7 +50,7 @@ public sealed class SupplierWritesController(SupplierWriteService writes) : Cont
 
     /// <summary>Updates a supplier; 200 with the supplier as Quickbase now holds it.</summary>
     [HttpPut("{recordId:int}")]
-    [RequirePermission(SupplierPermissions.EditAll, SupplierPermissions.EditOwn)]
+    [RequirePermission(SupplierPermissions.EditAll)]
     [Consumes("application/json")]
     [EndpointSummary("Update a supplier")]
     [EndpointDescription(
@@ -58,7 +58,7 @@ public sealed class SupplierWritesController(SupplierWriteService writes) : Cont
         "(`account` is required). Each group (`profile`, `address`, `lead`, `relatedContact`, `settlement`, `targetPricing`, " +
         "`callProspectStatus`, `yardCapabilities`, `targetPricingProgressRail`) left out or null is left unchanged; a group " +
         "sent replaces every field it lists, and a null field clears it (checkboxes uncheck). " + BodyRules + "\n\n" +
-        "Needs `suppliers.edit_all`, or `suppliers.edit_own` for a linked supplier. The last write wins. " +
+        "Needs `suppliers.edit_all`. The last write wins. " +
         "404: no such supplier, or not in your scope. 502 `quickbase_write_failed`: quote `correlationId` to support.")]
     [ProducesResponseType<SupplierSavedResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -75,7 +75,7 @@ public sealed class SupplierWritesController(SupplierWriteService writes) : Cont
 
     /// <summary>Updates the supplier's Target Pricing — Progress Rail; 200 with it as Quickbase now holds it.</summary>
     [HttpPut("{recordId:int}/target-pricing-progress-rail")]
-    [RequirePermission(SupplierPermissions.EditAll, SupplierPermissions.EditOwn)]
+    [RequirePermission(SupplierPermissions.EditAll)]
     [Consumes("application/json")]
     [EndpointSummary("Update a supplier's Target Pricing — Progress Rail")]
     [EndpointDescription(
@@ -84,7 +84,7 @@ public sealed class SupplierWritesController(SupplierWriteService writes) : Cont
         "out by Quickbase and ignored if sent: Target Break Even and Target Consumer Price are formulas; Target Material, the " +
         "prices per unit, Target PO Number and Price Change from Prior are lookups of the Related Target Price " +
         "(set it with `PUT /api/suppliers/{recordId}`, `targetPricing.relatedTargetPrice`). `recordId` comes from the route.\n\n" +
-        "Needs `suppliers.edit_all`, or `suppliers.edit_own` for a linked supplier. 404: no such supplier, or not in your scope.")]
+        "Needs `suppliers.edit_all`. 404: no such supplier, or not in your scope.")]
     [ProducesResponseType<SupplierTargetPricingProgressRailSavedResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -112,7 +112,7 @@ public sealed class SupplierWritesController(SupplierWriteService writes) : Cont
             SupplierWriteOutcome.Forbidden => ProblemResults.Create(
                 StatusCodes.Status403Forbidden,
                 "Missing permission",
-                $"Requires {SupplierPermissions.EditAll} (or {SupplierPermissions.EditOwn} to edit a linked supplier).",
+                $"Requires {SupplierPermissions.EditAll}.",
                 "missing_permission").ToActionResult(),
             SupplierWriteOutcome.NotFound => SupplierProblems.For(SupplierOutcome.NotFound),
             SupplierWriteOutcome.SourceUnavailable => SupplierProblems.For(SupplierOutcome.SourceUnavailable),

@@ -208,13 +208,6 @@ export function SuppliersPanel({ initialSearch = '' }: { initialSearch?: string 
 
     return (
         <div className="space-y-4">
-            <div>
-                <h2 className="text-lg font-semibold text-ink-900">Suppliers</h2>
-                <p className="text-sm text-muted-foreground">
-                    Search the supplier directory and open a supplier for full details.
-                </p>
-            </div>
-
             {/* Global search form */}
             <form onSubmit={onSubmit} className="flex gap-2">
                 <div className="relative flex-1">

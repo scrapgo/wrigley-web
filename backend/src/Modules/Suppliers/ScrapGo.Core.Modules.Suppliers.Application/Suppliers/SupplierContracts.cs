@@ -403,6 +403,21 @@ public sealed record DataFreshness(string Source, DateTimeOffset FetchedAt);
 
 public sealed record SupplierResponse(SupplierDto Supplier, DataFreshness Freshness);
 
+/// <summary>The supplier fields needed by the linked-supplier portal, excluding staff-only CRM and pricing data.</summary>
+public sealed record SupplierPortalDto(
+    int RecordId,
+    string? Account,
+    string? StreetAddress,
+    string? City,
+    string? State,
+    string? ZipCode,
+    PaymentTerms? PaymentTerms,
+    SupplierPortalRepDto? ScrapGoRep);
+
+public sealed record SupplierPortalRepDto(string? Email, string? Name);
+
+public sealed record SupplierPortalResponse(SupplierPortalDto Supplier, DataFreshness Freshness);
+
 /// <summary>A supplier's call and prospect status (Quickbase Suppliers table). Null means empty in Quickbase.</summary>
 /// <param name="ContactWithDecisionMakerMade">Field 197, "Contact with Decision Maker Has Been Made" (text).</param>
 /// <param name="ProspectStatus">Field 192 (text).</param>
@@ -677,6 +692,28 @@ public sealed record SupplierDispatchRecordDto(
 public sealed record SupplierDispatchRecordsResponse(
     int SupplierRecordId, IReadOnlyList<SupplierDispatchRecordDto> DispatchRecords, DataFreshness Freshness);
 
+/// <summary>Load fields exposed to a supplier for their own portal's history and payment views.</summary>
+public sealed record SupplierPortalDispatchRecordDto(
+    int RecordId,
+    string? LoadNumber,
+    string? Consumer,
+    string? Material,
+    decimal? Weight,
+    DateOnly? ShipDate,
+    DateOnly? DeliveryDate,
+    DispatchStatus? Status,
+    string? ScaleTicketNumber,
+    string? ShipperPoNumbers,
+    string? EquipmentType,
+    decimal? PaymentAmount,
+    DateOnly? PaymentDate,
+    PaymentStatus? PaymentStatus);
+
+public sealed record SupplierPortalDispatchRecordsResponse(
+    int SupplierRecordId,
+    IReadOnlyList<SupplierPortalDispatchRecordDto> DispatchRecords,
+    DataFreshness Freshness);
+
 /// <summary>
 /// The supplier Dashboard's stats, worked out from its delivered ITS Dispatch loads.
 /// Sums are 0 when no load qualifies; the nullable values are null when there's no data.
@@ -748,6 +785,14 @@ public sealed record SupplierOtherProspectInformationResponse(
 
 public sealed record SupplierCallProspectStatusResponse(SupplierCallProspectStatusDto CallProspectStatus, DataFreshness Freshness);
 
-/// <param name="Items">Full supplier records, the same as <see cref="SupplierResponse"/>'s; the frontend picks the columns.</param>
+/// <summary>A supplier list item; does not include the full internal supplier record.</summary>
+public sealed record SupplierListItemDto(
+    int RecordId,
+    string? Account,
+    string? City,
+    string? State,
+    int? TotalActivities);
+
+/// <param name="Items">Supplier list summaries; use the internal detail or portal endpoint for a record.</param>
 public sealed record SupplierListResponse(
-    IReadOnlyList<SupplierDto> Items, int Skip, int Top, int TotalRecords, DataFreshness Freshness);
+    IReadOnlyList<SupplierListItemDto> Items, int Skip, int Top, int TotalRecords, DataFreshness Freshness);

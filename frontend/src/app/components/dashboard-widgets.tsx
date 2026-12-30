@@ -106,8 +106,8 @@ export function MarketChart() {
             >
                 <defs>
                     <linearGradient id="area-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#38ad27" stopOpacity="0.28" />
-                        <stop offset="100%" stopColor="#38ad27" stopOpacity="0" />
+                        <stop offset="0%" stopColor="#20723c" stopOpacity="0.28" />
+                        <stop offset="100%" stopColor="#20723c" stopOpacity="0" />
                     </linearGradient>
                 </defs>
                 {[0.25, 0.5, 0.75].map((g) => (
@@ -127,7 +127,7 @@ export function MarketChart() {
                 <path
                     d={line}
                     fill="none"
-                    stroke="#38ad27"
+                    stroke="#20723c"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -165,7 +165,7 @@ export function Sparkline({
     const line = points
         .map((p, i) => `${i === 0 ? 'M' : 'L'} ${i * stepX} ${scaleY(p)}`)
         .join(' ')
-    const stroke = tone === 'up' ? '#38ad27' : '#d97706'
+    const stroke = tone === 'up' ? '#20723c' : '#d97706'
     const gid = `spark-${tone}`
 
     return (
@@ -230,7 +230,7 @@ export function ProgressRing({
                     fill="none"
                     strokeWidth={stroke}
                     strokeLinecap="round"
-                    stroke="#38ad27"
+                    stroke="#20723c"
                     strokeDasharray={circumference}
                     strokeDashoffset={offset}
                     style={{ transition: 'stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1)' }}

@@ -50,10 +50,8 @@ public sealed record SupplierTargetPricingWriteResult(
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>Create needs <see cref="SupplierPermissions.EditAll"/>. Update needs
-/// <see cref="SupplierPermissions.EditAll"/> (any supplier) or <see cref="SupplierPermissions.EditOwn"/>
-/// (a supplier in the caller's scope; any other is 404, like reads).</item>
-/// <item>Order: permission and scope (before any Quickbase call), validation, then for an
+/// <item>Create and update need <see cref="SupplierPermissions.EditAll"/>.</item>
+/// <item>Order: permission (before any Quickbase call), validation, then for an
 /// update a read that the supplier exists (404 otherwise), the write, and a re-read that
 /// skips the cache (<see cref="ISupplierSource.RefreshAsync"/>) so later reads see the change.
 /// A failed re-read doesn't fail the write: the response's supplier is null.</item>
@@ -219,20 +217,9 @@ public sealed partial class SupplierWriteService(
     /// <summary>Null when the caller may edit <paramref name="recordId"/>; otherwise the outcome to return.</summary>
     private async Task<SupplierWriteOutcome?> CheckEditAccessAsync(int recordId, CancellationToken cancellationToken)
     {
-        if (await userContext.HasPermissionAsync(SupplierPermissions.EditAll, cancellationToken))
-        {
-            return recordId < 1 ? SupplierWriteOutcome.NotFound : null;
-        }
-
-        if (!await userContext.HasPermissionAsync(SupplierPermissions.EditOwn, cancellationToken))
-        {
-            return SupplierWriteOutcome.Forbidden;
-        }
-
-        // Out of scope looks the same as missing, so an external user can't probe for other suppliers.
-        return recordId >= 1 && await userContext.IsSupplierInScopeAsync(recordId, cancellationToken)
-            ? null
-            : SupplierWriteOutcome.NotFound;
+        return await userContext.HasPermissionAsync(SupplierPermissions.EditAll, cancellationToken)
+            ? recordId < 1 ? SupplierWriteOutcome.NotFound : null
+            : SupplierWriteOutcome.Forbidden;
     }
 
     /// <summary>Null when the supplier exists. A cached read is enough: a supplier deleted since fails the write instead.</summary>
